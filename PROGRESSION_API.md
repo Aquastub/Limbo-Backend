@@ -30,7 +30,7 @@ Supported building IDs are `commandCenter`, `trainingHall`, and `expeditionBoard
 
 ## Starter balance
 
-New progression state starts with 250 credits, 200 wood, 100 stone, and 50 metal. The three Homebase buildings start at level 1. Each building has a maximum level of 5.
+New progression state starts with 250 credits, 200 wood, 100 stone, and 50 metal. The three Homebase buildings start at level 1. Each building has a maximum level of 5. New game profiles also receive finite generic starter balances (100 currency units, 100 each of account resources and resources, 50 ingredients, and 25 tokens) instead of the previous very large generic grants. Automatic Homebase max-out on account creation and login has been disabled.
 
 ## Tests
 
@@ -38,4 +38,4 @@ Run `npm test` to check starter balances, upgrade spending, prerequisites, and i
 
 ## Scope
 
-This is an initial economy and Homebase-upgrade foundation. Mission completion/reward integration is intentionally not exposed as a client-claim endpoint: rewards must be connected to a trusted server-side mission completion signal before they can be safely granted.
+This is an initial economy and Homebase-upgrade foundation. Existing accounts are not forcibly reset: already-maxed buildings and previously granted inventory remain as-is. The new progression wallet is initialized lazily for older profiles. Mission completion/reward integration is intentionally not exposed as a client-claim endpoint: rewards must be connected to a trusted server-side mission completion signal before they can be safely granted.
