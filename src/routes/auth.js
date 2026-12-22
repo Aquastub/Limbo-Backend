@@ -6,7 +6,6 @@ const ProfileModel = require('../model/profile');
 const quests = require('../util/quests');
 const { getAllItems, generateAttributes, getItem, getItemsStartingWith } = require('../util/gameData');
 const ProfileWrapper = require('../util/ProfileWrapper');
-const homebase = require('../util/homebase');
 const tutorial = require('../util/tutorial');
 
 const createUser = async (username, password, isDedicated = false) => {
@@ -69,7 +68,7 @@ const createProfiles = async (user) => {
         wrapper.addItem({
             templateId: item.templateId,
             attributes: generateAttributes(item.templateId),
-            quantity: 100000
+            quantity: 100
         })
     })
 
@@ -77,7 +76,7 @@ const createProfiles = async (user) => {
         wrapper.addItem({
             templateId: item.templateId,
             attributes: generateAttributes(item.templateId),
-            quantity: 100000
+            quantity: 100
         })
     })
 
@@ -94,7 +93,7 @@ const createProfiles = async (user) => {
         wrapper.addItem({
             templateId: item.templateId,
             attributes: generateAttributes(item.templateId),
-            quantity: 100000
+            quantity: 50
         })
     })
 
@@ -102,7 +101,7 @@ const createProfiles = async (user) => {
         wrapper.addItem({
             templateId: item.templateId,
             attributes: generateAttributes(item.templateId),
-            quantity: 10000
+            quantity: 25
         })
     })
 
@@ -122,7 +121,6 @@ const createProfiles = async (user) => {
         })
     })
 
-    homebase.maxOutBuildings(profile0);
     await profile0.save();
 
     const theater0 = new ProfileModel({ accountId: user.accountId, profileId: "theater0" });
@@ -192,7 +190,6 @@ module.exports = (app) => {
 
                 if (!await bcrypt.compare(password, req.user.password)) return res.status(401).json({ error: "invalid_auth" });
                 await tutorial.applyChoice(req, req.user);
-                await homebase.maxOut(req.user.accountId);
                 break;
             case "refresh_token":
                 if (!req.body.refresh_token) return res.status(400).json({ error: "invalid_request" });
