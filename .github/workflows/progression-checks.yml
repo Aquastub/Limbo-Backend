@@ -1,0 +1,31 @@
+name: Progression backend checks
+
+on:
+  push:
+    branches:
+      - progression-foundation
+  pull_request:
+    branches:
+      - progression-foundation
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install
+      - name: Run progression tests
+        run: npm test
+      - name: Check JavaScript syntax
+        run: |
+          node --check index.js
+          node --check src/express.js
+          node --check src/routes/auth.js
+          node --check src/routes/progression.js
+          node --check src/util/progression.js
