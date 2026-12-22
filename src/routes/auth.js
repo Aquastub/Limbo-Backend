@@ -52,7 +52,7 @@ const createProfiles = async (user) => {
         wrapper.addItem({
             templateId: item.templateId,
             attributes: generateAttributes(item.templateId),
-            quantity: 100000
+            quantity: 100
         })
     })
 
