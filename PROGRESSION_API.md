@@ -36,6 +36,10 @@ New progression state starts with 250 credits, 200 wood, 100 stone, and 50 metal
 
 Run `npm test` to check starter balances, upgrade spending, prerequisites, and insufficient-resource handling.
 
+## Gameserver integration research
+
+See [GAMESERVER_INTEGRATION_RESEARCH.md](./GAMESERVER_INTEGRATION_RESEARCH.md) for the OT6.5 reconstruction findings, the separation between live game sessions and persistent Limbo profiles, and the proposed trusted server-to-server event boundary. No mission-reward ingestion endpoint is enabled until gameserver identity, session binding, replay protection, and idempotent persistence are defined.
+
 ## Scope
 
 This is an initial economy and Homebase-upgrade foundation. Existing accounts are not forcibly reset: already-maxed buildings and previously granted inventory remain as-is. The new progression wallet is initialized lazily for older profiles. Mission completion/reward integration is intentionally not exposed as a client-claim endpoint: rewards must be connected to a trusted server-side mission completion signal before they can be safely granted.
