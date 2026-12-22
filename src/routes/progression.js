@@ -8,24 +8,25 @@ async function withAccountLock(accountId, task) {
     const previous = accountQueues.get(accountId) || Promise.resolve();
     let release;
     const current = new Promise((resolve) => { release = resolve; });
-    accountQueues.set(accountId, previous.then(() => current));
+    const queued = previous.then(() => current);
+    accountQueues.set(accountId, queued);
     await previous;
     try {
         return await task();
     } finally {
         release();
-        if (accountQueues.get(accountId) === current) accountQueues.delete(accountId);
+        if (accountQueues.get(accountId) === queued) accountQueues.delete(accountId);
     }
 }
 
 module.exports = (app) => {
     app.get("/fortnite/api/progression/:accountId", verifyToken, async (req, res) => {
         if (req.user.accountId !== req.params.accountId) {
-            return res.status(403).json({ error: "account_mismatch" });
+            return res.status(403).send({ error: "account_mismatch" });
         }
 
         const profile = await ProfileModel.findOne({ accountId: req.user.accountId, profileId: "profile0" });
-        if (!profile) return res.status(404).json({ error: "profile_not_found" });
+        if (!profile) return res.status(404).send({ error: "profile_not_found" });
 
         const state = ensureProgression(profile);
         await profile.save();
@@ -39,7 +40,7 @@ module.exports = (app) => {
 
         const buildingId = req.body?.buildingId;
         if (typeof buildingId !== "string") {
-            return res.status(400).json({ error: "building_id_required" });
+            return res.status(400).send({ error: "building_id_required" });
         }
 
         try {
@@ -60,10 +61,10 @@ module.exports = (app) => {
                 await profile.save();
                 return { status: 200, body: { success: true, upgrade: quote, progression: state } };
             });
-            return res.status(result.status).json(result.body);
+            return res.status(result.status).send(result.body);
         } catch (error) {
             console.error("Progression upgrade failed:", error);
-            return res.status(500).json({ error: "progression_update_failed" });
+            return res.status(500).send({ error: "progression_update_failed" });
         }
     });
 };
