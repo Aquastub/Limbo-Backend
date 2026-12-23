@@ -24,13 +24,29 @@ The README also reports RPC and replication callback counts. Those counts are re
 
 **Design implication:** Limbo should not attempt to emulate Unreal's live replication layer. The game process owns the live session and world simulation; Limbo owns durable account/profile state. A future integration should pass validated, coarse-grained gameplay outcomes across that boundary rather than trying to mirror every replicated property.
 
-### 2. Gameplay systems produce events; they do not define backend trust
+### 2. Session lifecycle clues in the reconstructed GameMode files
+
+The repository contains `FortniteGame/Public/FortGameMode.h` and `FortniteGame/Private/FortGameMode.cpp`. They describe the following Unreal GameMode lifecycle hooks:
+
+1. `InitGame` — initialize the map/game mode.
+2. `PreLogin` — perform admission checks before a player joins.
+3. `Login` — create/register the player's controller.
+4. `PostLogin` — finish player initialization.
+5. `ReadyToStartMatch` — determine whether the match can begin.
+6. `StartPlay` — begin world play and record match-start state/time.
+7. `Logout` — remove a departing player and perform session bookkeeping.
+
+The header also describes connected-player tracking and per-player session data. The implementation shows a frontend GameMode variant updating the lobby player count. These are useful lifecycle concepts for planning an integration.
+
+**Important confidence warning:** these particular files contain placeholder-style comments and simplified illustrative behavior (for example, a team-chat TODO and sample score-to-XP logic). They should not be treated as verified OT6.5 production behavior or as proof that the historical build used these exact callbacks and fields. The repository's own README says its reconstructed code is not production-ready. Confirm all lifecycle assumptions against the actual target server before implementation.
+
+### 3. Gameplay systems produce events; they do not define backend trust
 
 The README describes a building system with grid placement, editing, repair, health/material properties, and mission-objective buildings. It also describes game-state and encounter systems.
 
 **Design implication:** events such as a server-confirmed mission completion or a validated Homebase change can be candidates for durable persistence. A client-side notification, UI action, or locally calculated result is not sufficient evidence that an event occurred.
 
-### 3. Reconstruction confidence is not uniform
+### 4. Reconstruction confidence is not uniform
 
 The README gives different confidence levels to different subsystems and describes the work as reconstructed from binary analysis. Some code fragments are explicitly labeled reconstructed patterns.
 
@@ -44,16 +60,29 @@ The authoritative game session validates session state and gameplay outcomes, th
 
 Limbo remains responsible for account authentication, profile storage, quest state, wallet balances, and Homebase progression. The gameserver remains responsible for the live match/session and deciding whether a gameplay event actually happened.
 
+## Proposed session registry
+
+Before accepting gameplay events, Limbo needs a backend-owned record of sessions. A minimal conceptual record is:
+
+- `sessionId`: unique identifier issued by the trusted session coordinator.
+- `serverId`: registered gameserver identity.
+- `status`: `starting`, `active`, `ending`, or `ended`.
+- `createdAt`, `startedAt`, and `endedAt`: server timestamps.
+- `participants`: account IDs admitted to the session, plus join/leave timestamps and participant status.
+- `mode` and `mapId`: allowlisted identifiers, not arbitrary client text.
+
+Only authenticated server services should be able to create, activate, update, or end these records. A player-facing endpoint must never be able to add an account to a session or mark a session complete. Session lifecycle transitions should be validated, and ended sessions should be immutable except for narrowly defined late-arriving event reconciliation.
+
 ## Proposed event contract (not yet an API)
 
 A future server-to-server event envelope should contain only the minimum data needed to apply a durable result:
 
-- eventId: globally unique identifier used for idempotency.
-- sessionId: server-issued session identifier.
-- accountId: account bound to that player in the session.
-- eventType: a strict allowlisted event name, initially limited to safe progression events such as mission completion and validated objective progress.
-- occurredAt: server timestamp.
-- payload: a small, schema-validated object containing identifiers and bounded result values.
+- `eventId`: globally unique identifier used for idempotency.
+- `sessionId`: server-issued session identifier.
+- `accountId`: account bound to that player in the session.
+- `eventType`: a strict allowlisted event name, initially limited to safe progression events such as `mission.completed` and validated objective progress.
+- `occurredAt`: server timestamp.
+- `payload`: a small, schema-validated object containing identifiers and bounded result values.
 
 The backend must not accept arbitrary reward definitions, quantities, profile paths, item template IDs, or client-provided account/session bindings. Reward amounts and allowed reward categories must remain backend-defined.
 
@@ -66,7 +95,7 @@ Before enabling any event-ingestion endpoint:
 3. Resolve the session on the backend and verify that the account is a participant in that session.
 4. Allowlist event types and validate each payload against a fixed schema with strict numeric bounds.
 5. Derive rewards and objective changes from backend-owned definitions; never trust a client-supplied reward amount.
-6. Apply the event and record its eventId atomically. A repeated event must return the prior result without granting progression twice.
+6. Apply the event and record its `eventId` atomically. A repeated event must return the prior result without granting progression twice.
 7. Keep an audit record sufficient to investigate rejected and accepted events without logging credentials.
 8. Make the operation safe under retries and concurrent requests. A process-local JavaScript queue alone is not a distributed lock.
 
@@ -74,13 +103,13 @@ Before enabling any event-ingestion endpoint:
 
 The progression-foundation branch currently provides authenticated player-facing progression reads and Homebase upgrades. Those endpoints are useful for the player UI, but they are not a gameserver trust boundary.
 
-The existing verifyDedicated middleware checks a dedicated-account flag on an authenticated user. It is not, by itself, proof that a request came from a trusted game process. Do not expose mission reward grants through the existing player-facing progression route.
+The existing `verifyDedicated` middleware checks a dedicated-account flag on an authenticated user. It is not, by itself, proof that a request came from a trusted game process. The current branch has no verified session registry or documented gameserver service-authentication contract. Do not expose mission reward grants through the existing player-facing progression route.
 
-No event-ingestion endpoint is added in this research milestone. The repository currently lacks a documented, verified gameserver identity/session protocol and deployment secret configuration. Adding a public endpoint before those pieces exist would create a reward-claim vulnerability.
+No event-ingestion endpoint is added in this milestone. The repository currently lacks a documented, verified gameserver identity/session protocol and deployment secret configuration. Adding a public endpoint before those pieces exist would create a reward-claim vulnerability.
 
 ## Implementation sequence
 
-1. Identify the actual OT6.5 session lifecycle and the trusted server-side completion callback in the environment being used.
+1. Verify the actual OT6.5 session lifecycle and trusted server-side completion callback in the environment being used.
 2. Define service authentication and a server-issued session registry.
 3. Add a narrow server-to-server event endpoint with an allowlist and durable idempotency storage.
 4. Connect only verified, safe progression events to backend-owned reward definitions.
