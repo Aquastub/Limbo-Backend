@@ -29,7 +29,6 @@ module.exports = {
         const attributes = generateAttributes(heroTemplateId);
         attributes.hero_name = heroName;
         attributes.gender = gender;
-        attributes.level = 20;
 
         profileWrapper.addItem({
             templateId: item.templateId,
