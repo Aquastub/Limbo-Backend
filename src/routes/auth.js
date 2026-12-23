@@ -64,12 +64,22 @@ const createProfiles = async (user) => {
         })
     })
 
+    // Give the first Homebase construction its intended starter materials.
+    // Everything else must be earned through missions, quests, and gameplay.
     getAllItems("AccountResource").forEach(item => {
-        wrapper.addItem({
-            templateId: item.templateId,
-            attributes: generateAttributes(item.templateId),
-            quantity: 100
-        })
+        const name = item.Name.toLowerCase().replace(/[^a-z0-9]/g, "");
+        let quantity = 0;
+
+        if (name === "power" || name === "manufacturingparts") quantity = 200;
+        if (name === "constructionplansclass") quantity = 1;
+
+        if (quantity > 0) {
+            wrapper.addItem({
+                templateId: item.templateId,
+                attributes: generateAttributes(item.templateId),
+                quantity
+            });
+        }
     })
 
     getAllItems("Resource").forEach(item => {
