@@ -3,7 +3,7 @@
   "version": "1.0.1",
   "main": "index.js",
   "scripts": {
-    "test": "node --test src/util/progression.test.js"
+    "test": "node --test src/util/progression.test.js src/util/homebase.test.js"
   },
   "keywords": [],
   "author": "vopswtf",
