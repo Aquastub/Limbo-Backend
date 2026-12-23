@@ -51,3 +51,4 @@ jobs:
           node --check src/util/homebase.js
           node --check src/util/tutorial.js
           node --check src/routes/auth.js
+          node --check src/routes/ot65.js
