@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - progression-foundation
+      - profile-progression
   pull_request:
     branches:
       - progression-foundation
@@ -29,3 +30,7 @@ jobs:
           node --check src/routes/auth.js
           node --check src/routes/progression.js
           node --check src/util/progression.js
+          node --check src/util/homebase.js
+          node --check src/routes/mcp/client/CreateBuilding.js
+          node --check src/routes/mcp/client/UpgradeBuilding.js
+          node --check src/routes/mcp/client/CreateHero.js
