@@ -365,12 +365,17 @@ module.exports = (app) => {
         if (profile) {
             const wrapper = new ProfileWrapper(profile);
             const pending = { ...(profile.stats.attributes.limbo_zone_build_charges || {}) };
+            const hadPending = Object.keys(pending).length > 0;
 
             if (Array.isArray(zoneResources)) {
+                // An exact count is authoritative; it replaces stock and clears any placement ledger.
                 buildCosts.syncZoneStock(profile, zoneResources);
+                profile.stats.attributes.limbo_zone_build_charges = {};
+                profile.markModified("stats.attributes.limbo_zone_build_charges");
                 changed.push("zone stock synchronized");
             } else {
-                // Add back costs already charged by /zone/build before applying legacy net deltas.
+                // Reconcile each reported net delta with costs already charged at placement. Keep any
+                // unreported material's ledger entry for the next autosave/zone-leave report.
                 for (const { path, delta } of Array.isArray(materials) ? materials : []) {
                     const templateId = path && materialTemplateIdOfPath(path);
                     const amount = Number(delta);
@@ -390,13 +395,11 @@ module.exports = (app) => {
                     }
                     changed.push(templateId + " " + (adjustedDelta > 0 ? "+" : "") + adjustedDelta);
                 }
-            }
-
-            if (Object.keys(profile.stats.attributes.limbo_zone_build_charges || {}).length) {
-                profile.stats.attributes.limbo_zone_build_charges = {};
+                profile.stats.attributes.limbo_zone_build_charges = pending;
                 profile.markModified("stats.attributes.limbo_zone_build_charges");
             }
-            if (changed.length || Object.keys(pending).length) await profile.save();
+
+            if (changed.length || hadPending) await profile.save();
         }
         console.log(`[OT6.5] ${accountId} left a zone: backpack ${backpack.length} item(s), materials ${changed.join(", ") || "unchanged"}`);
         res.json({ backpack: backpack.length, materials: changed });
