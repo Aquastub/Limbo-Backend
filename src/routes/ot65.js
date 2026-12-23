@@ -342,8 +342,8 @@ module.exports = (app) => {
     // campaign profile. Body: { accountId, backpack: [{ path, count, slot }], materials: [{ path, delta }] }.
     app.post("/fortnite/api/game/v2/ot65/zone/leave", async (req, res) => {
         if (!isLocal(req)) return res.status(403).json({ error: "local_only" });
-        const { accountId, backpack = [], materials = [] } = req.body || {};
-        if (!accountId) return res.status(400).json({ error: "missing_fields" });
+        const { accountId, backpack = [], materials = [], zoneResources } = req.body || {};
+        if (!kAccountId.test(accountId || "")) return res.status(400).json({ error: "missing_fields" });
 
         const theater = await ProfileModel.findOne({ accountId, profileId: "theater0" });
         if (theater) {
