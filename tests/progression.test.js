@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { charge } = require("../src/util/buildCosts");
+const { charge, parseCosts, total, syncZoneStock } = require("../src/util/buildCosts");
 const { price } = require("../src/util/homebaseCosts");
 
 function fakeProfile(items) {
@@ -40,4 +40,39 @@ test("Command Center upgrade prices are read from the OT6.5 game data", () => {
     assert.ok(debits.some((entry) => entry.templateId === "AccountResource.poweritemdata" && entry.quantity === 4000));
     assert.ok(debits.some((entry) => entry.templateId === "AccountResource.manufacturingpartsitemdata" && entry.quantity === 4000));
     assert.ok(debits.some((entry) => entry.templateId === "AccountResource.constructionplans_commandcenter" && entry.quantity === 1));
+});
+
+test("mission building pieces charge ten units of their selected material", () => {
+    const parsed = parseCosts([
+        { name: "itemdata.wall_wood" },
+        { name: "itemdata.floor_stone" },
+        { name: "itemdata.stairs_metal" },
+    ]);
+    assert.deepEqual([...total(parsed.debits)], [
+        ["Resource.WoodItemData", 10],
+        ["Resource.StoneItemData", 10],
+        ["Resource.MetalItemData", 10],
+    ]);
+    assert.deepEqual(parsed.unpriced, []);
+});
+
+test("explicit mission costs are combined by material", () => {
+    const parsed = parseCosts([
+        { name: "itemdata.wall_wood", cost: { wood: 10 } },
+        { name: "itemdata.floor_wood", cost: { wood: 10 } },
+    ]);
+    assert.deepEqual([...total(parsed.debits)], [["Resource.WoodItemData", 20]]);
+});
+
+test("zone stock reconciliation writes the final count instead of charging twice", () => {
+    const profile = fakeProfile({
+        wood: { templateId: "Resource.WoodItemData", quantity: 80 },
+        stone: { templateId: "Resource.StoneItemData", quantity: 40 },
+    });
+    syncZoneStock(profile, [
+        { name: "WoodItemData", quantity: 65 },
+        { name: "StoneItemData", quantity: 35 },
+    ]);
+    assert.equal(profile.items.wood.quantity, 65);
+    assert.equal(profile.items.stone.quantity, 35);
 });
