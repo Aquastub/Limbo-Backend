@@ -8,6 +8,7 @@ const ProfileWrapper = require("../util/ProfileWrapper");
 const { getItem } = require("../util/gameData");
 const quests = require("../util/quests");
 const tutorial = require("../util/tutorial");
+const buildCosts = require("../util/buildCosts");
 const worldInfo = require("../../common/world_info.json");
 
 // The highest harvest-weapon tier a hero's kits know (Kit_HarvestWeapon_T01..T08 = tags Homebase.HarvestWeapon.Tier0..7).
@@ -295,6 +296,48 @@ module.exports = (app) => {
         res.type("text/plain").send(lines.join("\n") + "\n");
     });
 
+    // Charge mission building materials after the native game server confirms a successful placement.
+    const zoneBuild = async (req, res) => {
+        if (!isLocal(req)) return res.status(403).json({ error: "local_only" });
+        const { accountId, placed } = req.body || {};
+        if (!kAccountId.test(accountId || "") || !Array.isArray(placed)) return res.status(400).json({ error: "missing_fields" });
+        if (placed.length > 16384) return res.status(413).json({ error: "report_too_large" });
+
+        const profile = await ProfileModel.findOne({ accountId, profileId: "profile0" });
+        if (!profile) return res.status(404).json({ error: "profile_not_found" });
+
+        const parsed = buildCosts.parseCosts(placed);
+        const debits = parsed.debits;
+        const unpriced = parsed.unpriced;
+        if (!debits.length) {
+            console.warn("[OT6.5] " + accountId + " placed unrecognized pieces");
+            return res.json({ ok: true, charged: [], uncharged: true, unpriced });
+        }
+
+        const totals = buildCosts.total(debits);
+        if (!totals) return res.status(400).json({ error: "invalid_build_cost" });
+        const changes = buildCosts.charge(profile, debits);
+        if (changes === null) {
+            const needed = [...totals].map(([templateId, quantity]) => String(quantity) + " " + templateId);
+            return res.json({ ok: false, error: "insufficient_materials", needed });
+        }
+
+        // Limbo's existing DLL reports material deltas on zone leave/autosave. Remember the charge so that
+        // the same placed-piece delta is not deducted a second time.
+        const stats = profile.stats.attributes;
+        const pending = { ...(stats.limbo_zone_build_charges || {}) };
+        for (const [templateId, quantity] of totals) pending[templateId] = (pending[templateId] || 0) + quantity;
+        stats.limbo_zone_build_charges = pending;
+        profile.markModified("stats.attributes.limbo_zone_build_charges");
+        await profile.save();
+
+        const charged = [...totals].map(([templateId, quantity]) => String(quantity) + " " + templateId);
+        console.log("[OT6.5] " + accountId + " placed " + placed.length + " piece(s), paid " + charged.join(", "));
+        return res.json({ ok: true, charged, chargedShape: true, ...(unpriced.length ? { unpriced, uncharged: true } : {}) });
+    };
+    app.put("/fortnite/api/game/v2/ot65/zone/build", zoneBuild);
+    app.post("/fortnite/api/game/v2/ot65/zone/build", zoneBuild);
+
     // Leaving a zone: the backpack replaces theater0's items, and the materials used or gathered there change the
     // campaign profile. Body: { accountId, backpack: [{ path, count, slot }], materials: [{ path, delta }] }.
     app.post("/fortnite/api/game/v2/ot65/zone/leave", async (req, res) => {
@@ -321,19 +364,39 @@ module.exports = (app) => {
         const changed = [];
         if (profile) {
             const wrapper = new ProfileWrapper(profile);
-            for (const { path, delta } of materials) {
-                const templateId = path && materialTemplateIdOfPath(path);
-                if (!templateId || !delta) continue;
-                const found = wrapper.findTemplateId(templateId);
-                if (found) {
-                    found.value.quantity = Math.max(0, (found.value.quantity || 0) + delta);
-                    profile.markModified(`items.${found.key}`);
-                } else if (delta > 0) {
-                    wrapper.addQuantity(templateId, delta);
+            const pending = { ...(profile.stats.attributes.limbo_zone_build_charges || {}) };
+
+            if (Array.isArray(zoneResources)) {
+                buildCosts.syncZoneStock(profile, zoneResources);
+                changed.push("zone stock synchronized");
+            } else {
+                // Add back costs already charged by /zone/build before applying legacy net deltas.
+                for (const { path, delta } of Array.isArray(materials) ? materials : []) {
+                    const templateId = path && materialTemplateIdOfPath(path);
+                    const amount = Number(delta);
+                    if (!templateId || !Number.isFinite(amount) || amount === 0) continue;
+                    const adjustedDelta = amount + (Number(pending[templateId]) || 0);
+                    delete pending[templateId];
+                    if (adjustedDelta === 0) {
+                        changed.push(templateId + " reconciled with build charges");
+                        continue;
+                    }
+                    const found = wrapper.findTemplateId(templateId);
+                    if (found) {
+                        found.value.quantity = Math.max(0, (found.value.quantity || 0) + adjustedDelta);
+                        profile.markModified("items." + found.key);
+                    } else if (adjustedDelta > 0) {
+                        wrapper.addQuantity(templateId, adjustedDelta);
+                    }
+                    changed.push(templateId + " " + (adjustedDelta > 0 ? "+" : "") + adjustedDelta);
                 }
-                changed.push(`${templateId} ${delta > 0 ? "+" : ""}${delta}`);
             }
-            if (changed.length) await profile.save();
+
+            if (Object.keys(profile.stats.attributes.limbo_zone_build_charges || {}).length) {
+                profile.stats.attributes.limbo_zone_build_charges = {};
+                profile.markModified("stats.attributes.limbo_zone_build_charges");
+            }
+            if (changed.length || Object.keys(pending).length) await profile.save();
         }
         console.log(`[OT6.5] ${accountId} left a zone: backpack ${backpack.length} item(s), materials ${changed.join(", ") || "unchanged"}`);
         res.json({ backpack: backpack.length, materials: changed });
