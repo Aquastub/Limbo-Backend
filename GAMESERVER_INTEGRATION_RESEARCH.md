@@ -119,3 +119,17 @@ No event-ingestion endpoint is added in this milestone. The repository currently
 ## Scope
 
 This milestone is documentation and architecture only. It does not recreate the OT6.5 gameserver, implement Unreal replication, provide game-client modification instructions, or add a client-callable reward endpoint.
+
+
+## Limbo storage and runtime constraints discovered during inspection
+
+The current `src/db.js` is a lightweight custom in-memory/file-backed model layer, not a MongoDB connection. Persistent collections are loaded into process memory and saved as individual JSON files. Models with a TTL index are kept in memory only and are swept by a timer. The adapter implements a limited query/update subset and does not expose database transactions or atomic compare-and-set operations.
+
+This changes the implementation decision: do not build the session registry or event deduplication on top of assumptions about MongoDB transactions, durable TTL records, or cross-process locks. A process restart would clear TTL-backed in-memory session records, and multiple backend processes would not share their in-memory maps. The current file persistence also does not provide a cross-process atomic transaction for updating a profile and recording an event receipt together.
+
+Before production event ingestion, choose and document one of these approaches:
+
+- Move session registry and event receipts to a transactional shared datastore with unique constraints and atomic writes; or
+- Keep this branch single-process for local development only and explicitly mark the integration as non-production until a shared transactional store is added.
+
+A process-local promise queue can reduce duplicate writes within one Node process, but it does not solve multi-process races or crash consistency. Therefore, this milestone remains documentation-only and does not pretend that idempotent reward delivery can already be guaranteed by the current storage adapter.
