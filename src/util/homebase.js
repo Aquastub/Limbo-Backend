@@ -1,43 +1,117 @@
-// Limbo: every player's homebase is fully built (each building the game shows at its top level), which puts the power
-// level at its highest, so every mission on the Play tab can be started.
-const { getAllItems } = require('./gameData');
+const { getItem, getTable } = require("./gameData");
 
-const kTopLevels = Object.fromEntries(getAllItems("MyFortBuilding")
-    .filter((item) => !item.Properties?.bHideInUI)
-    .map((item) => [item.templateId, (item.Properties?.StaticGameplayEffectsByLevel || []).length])
-    .filter(([, levels]) => levels > 0));
+const upgradeTable = getTable("MyFortBuildingUpgrades");
 
-// The homebase tutorial has the player build one of these (and recruit a hero there), so they wait until it's done.
-const kTutorialBuildings = ["MyFortBuilding.Building_MilitaryHQ", "MyFortBuilding.Building_TechLab"];
-
-function tutorialBuildsOne(profile) {
-    const quest = Object.values(profile.items).find((item) => item.templateId === "Quest.homebaseonboarding");
-    return Boolean(quest) && !quest.attributes.completion_hbonboarding_buildherobuilding;
+function getMaxBuildingLevel(templateId) {
+    const definition = getItem(templateId);
+    return definition?.Properties?.StaticGameplayEffectsByLevel?.length || 0;
 }
 
-// Builds and tops out the profile's buildings; true when something changed.
-function maxOutBuildings(profile) {
-    const waiting = tutorialBuildsOne(profile) ? kTutorialBuildings : [];
-    let changed = false;
+function getUpgradeRow(templateId, level) {
+    const definition = getItem(templateId);
+    if (!definition || !upgradeTable?.Rows) return null;
 
-    for (const item of Object.values(profile.items)) {
-        const topLevel = kTopLevels[item.templateId];
-        if (!topLevel || waiting.includes(item.templateId)) continue;
-        if (item.attributes.level >= topLevel && item.attributes.buildingState === "Idle") continue;
+    return Object.values(upgradeTable.Rows).find((row) =>
+        row.BuildingName === definition.Name && Number(row.BuildingLevel) === Number(level)
+    ) || null;
+}
 
-        item.attributes.level = topLevel;
-        item.attributes.buildingState = "Idle";
-        changed = true;
+function getRequiredBuildingLevel(profile, requirementName) {
+    const wanted = requirementName.replace(/_Level$/, "");
+    const buildings = Object.values(profile.items || {}).filter((item) =>
+        item.templateId?.startsWith("MyFortBuilding.")
+    );
+
+    const found = buildings.find((item) => {
+        const name = item.templateId.slice("MyFortBuilding.".length).replace(/^Building_/, "");
+        return name === wanted || name.endsWith(`_${wanted}`);
+    });
+
+    return Number(found?.attributes?.level || 0);
+}
+
+function parseRequiredItems(value) {
+    if (!value) return [];
+    return value.split(";").filter(Boolean).map((entry) => {
+        const [assetPath, rawQuantity] = entry.split("=");
+        const assetName = assetPath.slice(assetPath.lastIndexOf("/") + 1);
+        const itemName = assetName.split(".").pop();
+        const definition = getItem(itemName);
+
+        return {
+            templateId: definition?.templateId || null,
+            quantity: Math.max(1, Number(rawQuantity) || 1),
+        };
+    });
+}
+
+function checkBuildingUpgrade(profile, templateId, targetLevel, profileWrapper) {
+    const row = getUpgradeRow(templateId, targetLevel);
+    if (!row) return { ok: false, error: "missing_upgrade_data" };
+
+    const accountLevel = Number(profile.stats?.attributes?.level || 1);
+    const requiredAccountLevel = Number(row.RequiredAccountLevel || 0);
+    if (requiredAccountLevel > accountLevel) {
+        return { ok: false, error: "account_level_too_low", required: requiredAccountLevel };
     }
 
-    return changed;
+    const townRequirements = String(row.RequiredTownGPAttributes || "")
+        .split(";")
+        .filter(Boolean);
+
+    for (const requirement of townRequirements) {
+        const [name, rawLevel] = requirement.split("=");
+        const requiredLevel = Number(rawLevel);
+        if (!name || !Number.isFinite(requiredLevel)) {
+            return { ok: false, error: "invalid_building_requirement" };
+        }
+
+        if (getRequiredBuildingLevel(profile, name) < requiredLevel) {
+            return { ok: false, error: "building_prerequisite_not_met", prerequisite: name, required: requiredLevel };
+        }
+    }
+
+    const costs = [
+        { field: "CostPower", templateId: "AccountResource.poweritemdata" },
+        { field: "CostManufacturingParts", templateId: "AccountResource.manufacturingpartsitemdata" },
+    ].map((cost) => ({
+        templateId: cost.templateId,
+        quantity: Number(row[cost.field] || 0),
+    })).filter((cost) => cost.quantity > 0);
+
+    const requiredItems = parseRequiredItems(row.RequiredItems);
+    if (requiredItems.some((item) => !item.templateId)) {
+        return { ok: false, error: "missing_required_item_definition" };
+    }
+
+    for (const cost of costs) {
+        if (profileWrapper.getQuantity(cost.templateId) < cost.quantity) {
+            return { ok: false, error: "insufficient_resources", resource: cost.templateId, required: cost.quantity };
+        }
+    }
+
+    for (const item of requiredItems) {
+        if (profileWrapper.getQuantity(item.templateId) < item.quantity) {
+            return { ok: false, error: "missing_required_item", item: item.templateId, required: item.quantity };
+        }
+    }
+
+    return { ok: true, row, costs, requiredItems };
 }
 
-// The same for an account that was made before this.
-async function maxOut(accountId) {
-    const ProfileModel = require('../model/profile');
-    const profile = await ProfileModel.findOne({ accountId, profileId: "profile0" });
-    if (profile && maxOutBuildings(profile)) await profile.save();
+function chargeBuildingUpgrade(profileWrapper, requirement, profileChanges) {
+    for (const cost of requirement.costs) {
+        profileWrapper.removeQuantity(cost.templateId, cost.quantity, profileChanges);
+    }
+
+    for (const item of requirement.requiredItems) {
+        profileWrapper.removeQuantity(item.templateId, item.quantity, profileChanges);
+    }
 }
 
-module.exports = { maxOutBuildings, maxOut };
+module.exports = {
+    getMaxBuildingLevel,
+    getUpgradeRow,
+    checkBuildingUpgrade,
+    chargeBuildingUpgrade,
+};
