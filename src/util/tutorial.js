@@ -13,7 +13,7 @@ const homebase = require("./homebase");
 // In the order they come: finishing the first outpost's quest gives the one after it (and the outpost's next quests).
 const kOnboarding = ["Quest.homebaseonboarding", "Quest.outpostquest_t1_l1", "Quest.homebaseonboardingafteroutpost"];
 
-// The four heroes of this build, as the tutorial's recruit step makes them (level 20).
+// The four tutorial heroes start at level 1 and gain levels through Personnel XP.
 const kHeroes = [
     { templateId: "Hero.class_commando", name: "Sam \"Ace\" Torres", gender: 1 },
     { templateId: "Hero.class_constructor", name: "Maya \"Rivet\" Brooks", gender: 2 },
@@ -65,7 +65,7 @@ function skip(profile, username) {
             continue;
         }
         const attributes = generateAttributes(hero.templateId);
-        Object.assign(attributes, { hero_name: hero.name, gender: hero.gender, level: 20, mode_loadouts: [] });
+        Object.assign(attributes, { hero_name: hero.name, gender: hero.gender, level: 1, mode_loadouts: [] });
         const key = wrapper.addItem({ templateId: hero.templateId, attributes, quantity: 1 });
         if (hero.templateId === "Hero.class_commando") commando = key;
     }

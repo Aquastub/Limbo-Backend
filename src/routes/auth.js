@@ -6,7 +6,6 @@ const ProfileModel = require('../model/profile');
 const quests = require('../util/quests');
 const { getAllItems, generateAttributes, getItem, getItemsStartingWith } = require('../util/gameData');
 const ProfileWrapper = require('../util/ProfileWrapper');
-const homebase = require('../util/homebase');
 const tutorial = require('../util/tutorial');
 
 const createUser = async (username, password, isDedicated = false) => {
@@ -35,7 +34,7 @@ const createProfiles = async (user) => {
     // TODO: look into buildings more, i doubt each one is suppose to be added like this
     getAllItems("MyFortBuilding").forEach(item => {
         const attributes = generateAttributes(item.templateId);
-        attributes.buildingState = "CanBuild";
+        attributes.buildingState = "Locked";
 
         if (item.Name === "Building_CommandCenter") {
             attributes.level = 1;
@@ -49,80 +48,6 @@ const createProfiles = async (user) => {
         });
     })
 
-    getAllItems("Currency").forEach(item => {
-        wrapper.addItem({
-            templateId: item.templateId,
-            attributes: generateAttributes(item.templateId),
-            quantity: 100000
-        })
-    })
-
-    getAllItems("Schematic").forEach(item => {
-        wrapper.addItem({
-            templateId: item.templateId,
-            attributes: generateAttributes(item.templateId),
-            quantity: 1
-        })
-    })
-
-    getAllItems("AccountResource").forEach(item => {
-        wrapper.addItem({
-            templateId: item.templateId,
-            attributes: generateAttributes(item.templateId),
-            quantity: 100000
-        })
-    })
-
-    getAllItems("Resource").forEach(item => {
-        wrapper.addItem({
-            templateId: item.templateId,
-            attributes: generateAttributes(item.templateId),
-            quantity: 100000
-        })
-    })
-
-
-    getAllItems("Trap").forEach(item => {
-        wrapper.addItem({
-            templateId: item.templateId,
-            attributes: generateAttributes(item.templateId),
-            quantity: 5
-        })
-    })
-
-    getAllItems("Ingredient").forEach(item => {
-        wrapper.addItem({
-            templateId: item.templateId,
-            attributes: generateAttributes(item.templateId),
-            quantity: 100000
-        })
-    })
-
-    getAllItems("Token").forEach(item => {
-        wrapper.addItem({
-            templateId: item.templateId,
-            attributes: generateAttributes(item.templateId),
-            quantity: 10000
-        })
-    })
-
-    getAllItems("Weapon").forEach(item => {
-        wrapper.addItem({
-            templateId: item.templateId,
-            attributes: generateAttributes(item.templateId),
-            quantity: 10000
-        })
-    })
-
-    getAllItems("Worker").forEach(item => {
-        wrapper.addItem({
-            templateId: item.templateId,
-            attributes: generateAttributes(item.templateId),
-            quantity: 1
-        })
-    })
-
-    homebase.maxOutBuildings(profile0);
     await profile0.save();
 
     const theater0 = new ProfileModel({ accountId: user.accountId, profileId: "theater0" });
@@ -192,7 +117,6 @@ module.exports = (app) => {
 
                 if (!await bcrypt.compare(password, req.user.password)) return res.status(401).json({ error: "invalid_auth" });
                 await tutorial.applyChoice(req, req.user);
-                await homebase.maxOut(req.user.accountId);
                 break;
             case "refresh_token":
                 if (!req.body.refresh_token) return res.status(400).json({ error: "invalid_request" });

@@ -1,5 +1,6 @@
 const { getItem, generateAttributes, getItemsStartingWith } = require("../../../util/gameData");
 const ProfileWrapper = require("../../../util/ProfileWrapper");
+const homebaseCosts = require("../../../util/homebaseCosts");
 
 module.exports = {
     name: "CreateBuilding",
@@ -17,7 +18,9 @@ module.exports = {
 
         if (buildingItem.value.attributes.buildingState !== "CanBuild") return res.status(400).json({ error: "building_cannot_build" });
 
-        // TODO implement taking their resources away
+        const payment = homebaseCosts.pay(profile, templateId, 1);
+        if (payment.error) return res.status(400).json(payment);
+        req.mcp.profileChanges.push(...payment.changes);
 
         profileWrapper.updateAttribute(buildingItem.key, "level", 1, req.mcp.profileChanges);
         profileWrapper.updateAttribute(buildingItem.key, "buildingState", "CanUpgrade", req.mcp.profileChanges);

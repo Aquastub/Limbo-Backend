@@ -1,0 +1,54 @@
+name: Limbo backend tests
+
+on:
+  push:
+    branches: [main, fortress-progression-port]
+    paths:
+      - "src/**"
+      - "common/game_data/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/backend-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "common/game_data/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/backend-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node.js backend tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run tests
+        run: npm test
+      - name: Check changed JavaScript syntax
+        run: |
+          node --check src/routes/mcp/client/CreateBuilding.js
+          node --check src/routes/mcp/client/UpgradeBuilding.js
+          node --check src/routes/mcp/client/CreateHero.js
+          node --check src/routes/mcp/client/UpgradeItem.js
+          node --check src/routes/mcp/client/UpgradeWorker.js
+          node --check src/util/buildCosts.js
+          node --check src/util/homebaseCosts.js
+          node --check src/util/homebase.js
+          node --check src/util/tutorial.js
+          node --check src/routes/auth.js
+          node --check src/routes/ot65.js
