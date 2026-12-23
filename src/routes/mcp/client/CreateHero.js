@@ -29,13 +29,17 @@ module.exports = {
         const attributes = generateAttributes(heroTemplateId);
         attributes.hero_name = heroName;
         attributes.gender = gender;
-        attributes.level = 20;
+        // Keep the OT6.5 starting level from generateAttributes (level 1); XP upgrades progression.
 
-        profileWrapper.addItem({
+        const heroId = profileWrapper.addItem({
             templateId: item.templateId,
             attributes: attributes,
             quantity: 1
         }, req.mcp.profileChanges);
+
+        if (!profile.items[profile.stats.attributes.defaultHeroId]?.templateId?.startsWith("Hero.")) {
+            profileWrapper.updateStat("defaultHeroId", heroId, req.mcp.profileChanges);
+        }
 
         await profile.save();
     }
