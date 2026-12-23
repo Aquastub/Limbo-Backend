@@ -65,10 +65,13 @@ const createProfiles = async (user) => {
     })
 
     getAllItems("AccountResource").forEach(item => {
+        // Give enough starter power and manufacturing parts for the first few
+        // Homebase constructions; all other account resources start modestly.
+        const isHomebaseCurrency = ["PowerItemData", "ManufacturingPartsItemData"].includes(item.Name);
         wrapper.addItem({
             templateId: item.templateId,
             attributes: generateAttributes(item.templateId),
-            quantity: 100
+            quantity: isHomebaseCurrency ? 3000 : 100
         })
     })
 
