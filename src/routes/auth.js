@@ -67,6 +67,40 @@ const createProfiles = async (user) => {
     await theater0.save();
 }
 
+// Ensure every account has the five standard ammunition crafting schematics.
+// This is idempotent and also backfills existing accounts on their next login.
+const ensureAmmoSchematics = async (user) => {
+    const profile0 = await ProfileModel.findOne({ accountId: user.accountId, profileId: "profile0" });
+    if (!profile0) return;
+
+    const wrapper = new ProfileWrapper(profile0);
+    const ammoSchematics = [
+        "Ammo_BulletsHeavy",
+        "Ammo_BulletsLight",
+        "Ammo_BulletsMedium",
+        "Ammo_EnergyCell",
+        "Ammo_Shells"
+    ];
+
+    let changed = false;
+    for (const name of ammoSchematics) {
+        const schematic = getItem(name);
+        if (!schematic?.templateId) {
+            throw new Error(`Missing ammo schematic game data item: ${name}`);
+        }
+
+        if (wrapper.getQuantity(schematic.templateId) > 0) continue;
+        wrapper.addItem({
+            templateId: schematic.templateId,
+            attributes: generateAttributes(schematic.templateId),
+            quantity: 1
+        });
+        changed = true;
+    }
+
+    if (changed) await profile0.save();
+};
+
 module.exports = (app) => {
     app.post('/account/api/oauth/token', async (req, res) => {
         let clientId;
@@ -157,6 +191,8 @@ module.exports = (app) => {
         }
 
         if (!req.user) return res.status(401).json({ error: "invalid_auth" });
+
+        await ensureAmmoSchematics(req.user);
 
         const deviceId = crypto.randomUUID().replace(/-/ig, "");
 
