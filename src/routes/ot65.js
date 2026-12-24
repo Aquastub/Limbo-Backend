@@ -292,7 +292,7 @@ module.exports = (app) => {
             lines.push("build_schema 1");
             const layouts = backpack.stats?.attributes?.limbo_outpost_builds || {};
             for (let n = 1; n <= 4; n++) for (const e of layouts[n] || [])
-                lines.push(\`build \${n} \${e.path} \${e.position.join(" ")} \${e.rotation.join(" ")} \${e.mirrored ? 1 : 0}\`);
+                lines.push(`build ${n} ${e.path} ${e.position.join(" ")} ${e.rotation.join(" ")} ${e.mirrored ? 1 : 0}`);
         }
         for (const item of Object.values(backpack?.items || {})) {
             const a = item.attributes || {};
