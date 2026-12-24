@@ -288,6 +288,12 @@ module.exports = (app) => {
         }
         // The backpack: what the player carried out of the last zone (theater0), "backpack <asset path> <count> <slot>".
         const backpack = await ProfileModel.findOne({ accountId: req.params.accountId, profileId: "theater0" });
+        if (backpack) {
+            lines.push("build_schema 1");
+            const layouts = backpack.stats?.attributes?.limbo_outpost_builds || {};
+            for (let n = 1; n <= 4; n++) for (const e of layouts[n] || [])
+                lines.push(\`build \${n} \${e.path} \${e.position.join(" ")} \${e.rotation.join(" ")} \${e.mirrored ? 1 : 0}\`);
+        }
         for (const item of Object.values(backpack?.items || {})) {
             const a = item.attributes || {};
             if (a.asset_path && item.quantity > 0) lines.push(`backpack ${a.asset_path} ${item.quantity} ${a.quickbar_slot ?? -1}`);
@@ -299,10 +305,24 @@ module.exports = (app) => {
     // campaign profile. Body: { accountId, backpack: [{ path, count, slot }], materials: [{ path, delta }] }.
     app.post("/fortnite/api/game/v2/ot65/zone/leave", async (req, res) => {
         if (!isLocal(req)) return res.status(403).json({ error: "local_only" });
-        const { accountId, backpack = [], materials = [] } = req.body || {};
+        const { accountId, backpack = [], materials = [], outpostBuilds } = req.body || {};
         if (!accountId) return res.status(400).json({ error: "missing_fields" });
 
         const theater = await ProfileModel.findOne({ accountId, profileId: "theater0" });
+        if (outpostBuilds !== undefined) {
+            const { outpost: n, theaterId, missionGuid, pieces } = outpostBuilds || {};
+            const selected = worldInfo.missions.find(t => t.theaterId === theaterId)?.availableMissions?.find(m => m.missionGuid === missionGuid);
+            const real = Number((selected?.missionGenerator || "").match(/MissionGen_TheOutpost_PvE_0([1-4])(?:\.|$)/)?.[1]) || 0;
+            if (!theater || !real || real !== n || !Array.isArray(pieces) || pieces.length > 1024)
+                return res.status(400).json({ error: "invalid_outpost_build_report" });
+            const validVector = (v, limit) => Array.isArray(v) && v.length === 3 && v.every(x => Number.isFinite(x) && Math.abs(x) <= limit);
+            for (const piece of pieces) {
+                if (!piece || typeof piece.path !== "string" ||
+                    !/^\/Game\/Building\/ActorBlueprints\/Player\/[A-Za-z0-9_./-]{1,400}\.[A-Za-z0-9_]+_C$/.test(piece.path) ||
+                    !validVector(piece.position, 2000000) || !validVector(piece.rotation, 3600) || typeof piece.mirrored !== "boolean")
+                    return res.status(400).json({ error: "invalid_outpost_build_piece" });
+            }
+        }
         if (theater) {
             theater.items = {};
             for (const entry of backpack) {
@@ -314,6 +334,21 @@ module.exports = (app) => {
                 };
             }
             theater.markModified("items");
+            if (outpostBuilds !== undefined) {
+                theater.stats = theater.stats || { attributes: {} };
+                theater.stats.attributes = theater.stats.attributes || {};
+                const layouts = theater.stats.attributes.limbo_outpost_builds || {};
+                theater.stats.attributes.limbo_outpost_builds = {
+                    ...layouts,
+                    [outpostBuilds.outpost]: outpostBuilds.pieces.map(piece => ({
+                        path: piece.path,
+                        position: piece.position.slice(),
+                        rotation: piece.rotation.slice(),
+                        mirrored: piece.mirrored,
+                    })),
+                };
+                theater.markModified("stats");
+            }
             await theater.save();
         }
 
