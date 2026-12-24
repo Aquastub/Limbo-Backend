@@ -17,7 +17,8 @@ function getUpgradeRow(buildingName, level) {
 }
 
 function getBuildingLevel(profile, attributeName) {
-    const buildingName = `Building_${attributeName.replace(/_Level$/i, "")}`;
+    const buildingKey = attributeName.replace(/_Level$/i, "");
+    const buildingName = `Building_${buildingKey === "Workshop" ? "Blacksmith" : buildingKey}`;
     let level = 0;
     for (const item of Object.values(profile.items || {})) {
         if (item.templateId === `MyFortBuilding.${buildingName}`) {
@@ -69,7 +70,7 @@ function validateBuildingRequirements(profile, buildingName, level) {
 
     const townRequirements = String(row.RequiredTownGPAttributes || "").split(";").filter(Boolean);
     for (const requirement of townRequirements) {
-        const match = requirement.match(/^(.+)_Level=(\\d+)$/);
+        const match = requirement.match(/^(.+)_Level=(\d+)$/);
         if (!match) return { error: "invalid_town_requirement" };
         const [, attributeName, requiredLevel] = match;
         if (getBuildingLevel(profile, `${attributeName}_Level`) < Number(requiredLevel)) {
