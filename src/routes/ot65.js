@@ -313,7 +313,11 @@ module.exports = (app) => {
             const { outpost: n, theaterId, missionGuid, pieces } = outpostBuilds || {};
             const selected = worldInfo.missions.find(t => t.theaterId === theaterId)?.availableMissions?.find(m => m.missionGuid === missionGuid);
             const real = Number((selected?.missionGenerator || "").match(/MissionGen_TheOutpost_PvE_0([1-4])(?:\.|$)/)?.[1]) || 0;
-            if (!theater || !real || real !== n || !Array.isArray(pieces) || pieces.length > 1024)
+            // Outpost 1 is the original homebase and is not represented in this build's world_info mission list.
+            // When a mission is present, still reject a report whose generator identifies a different Outpost.
+            if (!theater || !Number.isInteger(n) || n < 1 || n > 4 ||
+                typeof theaterId !== "string" || !theaterId || typeof missionGuid !== "string" || !missionGuid ||
+                (selected && real && real !== n) || !Array.isArray(pieces) || pieces.length > 1024)
                 return res.status(400).json({ error: "invalid_outpost_build_report" });
             const validVector = (v, limit) => Array.isArray(v) && v.length === 3 && v.every(x => Number.isFinite(x) && Math.abs(x) <= limit);
             for (const piece of pieces) {
