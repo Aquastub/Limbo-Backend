@@ -11,7 +11,7 @@ const tutorial = require("../util/tutorial");
 const worldInfo = require("../../common/world_info.json");
 
 // The highest harvest-weapon tier a hero's kits know (Kit_HarvestWeapon_T01..T08 = tags Homebase.HarvestWeapon.Tier0..7).
-const kMaxHarvestTier = 7;
+const kStartingHarvestTier = 0;
 // The crafting materials a zone starts with come from the profile, up to this many of each.
 const kMaxZoneStack = 999;
 // Profile item -> the client's world item asset folder.
@@ -254,7 +254,7 @@ module.exports = (app) => {
             lines.push(`points ${[a.Primary_Trait_Abilities, a.Secondary_Trait_Alpha_Abilities, a.Secondary_Trait_Beta_Abilities,
                 a.Secondary_Trait_Gamma_Abilities, a.Secondary_Trait_Delta_Abilities].map((n) => n || 0).join(" ")}`);
         }
-        lines.push(`harvest ${kMaxHarvestTier}`);
+        lines.push(`harvest ${kStartingHarvestTier}`);
         // Crafting ingredients and building materials: "item <asset path> <count>".
         for (const item of Object.values(profile.items)) {
             const [type, name] = String(item.templateId).split(".");
