@@ -317,7 +317,7 @@ module.exports = (app) => {
             // When a mission is present, still reject a report whose generator identifies a different Outpost.
             if (!theater || !Number.isInteger(n) || n < 1 || n > 4 ||
                 typeof theaterId !== "string" || !theaterId || typeof missionGuid !== "string" || !missionGuid ||
-                (selected && real && real !== n) || !Array.isArray(pieces) || pieces.length > 1024)
+                (selected && (!real || real !== n)) || !Array.isArray(pieces) || pieces.length > 1024)
                 return res.status(400).json({ error: "invalid_outpost_build_report" });
             const validVector = (v, limit) => Array.isArray(v) && v.length === 3 && v.every(x => Number.isFinite(x) && Math.abs(x) <= limit);
             for (const piece of pieces) {
