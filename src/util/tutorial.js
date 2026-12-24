@@ -8,7 +8,6 @@ const ProfileModel = require("../model/profile");
 const ProfileWrapper = require("./ProfileWrapper");
 const { completeQuest } = require("./quests");
 const { generateAttributes } = require("./gameData");
-const homebase = require("./homebase");
 
 // In the order they come: finishing the first outpost's quest gives the one after it (and the outpost's next quests).
 const kOnboarding = ["Quest.homebaseonboarding", "Quest.outpostquest_t1_l1", "Quest.homebaseonboardingafteroutpost"];
@@ -76,7 +75,6 @@ function skip(profile, username) {
         if (!gameplay.some((s) => s.statName === statName)) gameplay.push({ statName, statValue });
     wrapper.updateStat("gameplay_stats", gameplay);
 
-    homebase.maxOutBuildings(profile);
 }
 
 // At login: an account still in the tutorial skips (the rest of) it when its player chose that.
