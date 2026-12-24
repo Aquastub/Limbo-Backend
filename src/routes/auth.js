@@ -46,7 +46,20 @@ const createProfiles = async (user) => {
             attributes: attributes,
             quantity: 1
         });
-    })
+    });
+
+    // Starter materials for the first Homebase building (Soldier HQ, Level 1).
+    // These are granted once when a new account's profiles are created; they are
+    // not replenished on ordinary logins or tutorial skips.
+    wrapper.addQuantity("AccountResource.poweritemdata", 200);
+    wrapper.addQuantity("AccountResource.manufacturingpartsitemdata", 200);
+
+    const constructionPlan = getItem("ConstructionPlans_Class");
+    if (constructionPlan?.templateId) {
+        wrapper.addQuantity(constructionPlan.templateId, 1);
+    } else {
+        throw new Error("Missing game data item: ConstructionPlans_Class");
+    }
 
     await profile0.save();
 
