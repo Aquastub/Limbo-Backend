@@ -29,7 +29,7 @@ module.exports = {
         const attributes = generateAttributes(heroTemplateId);
         attributes.hero_name = heroName;
         attributes.gender = gender;
-        attributes.level = 20;
+        // New heroes start at their game-data default level; progression is earned normally.
 
         profileWrapper.addItem({
             templateId: item.templateId,
