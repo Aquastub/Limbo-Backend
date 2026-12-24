@@ -64,7 +64,7 @@ function skip(profile, username) {
             continue;
         }
         const attributes = generateAttributes(hero.templateId);
-        Object.assign(attributes, { hero_name: hero.name, gender: hero.gender, level: 20, mode_loadouts: [] });
+        Object.assign(attributes, { hero_name: hero.name, gender: hero.gender, mode_loadouts: [] });
         const key = wrapper.addItem({ templateId: hero.templateId, attributes, quantity: 1 });
         if (hero.templateId === "Hero.class_commando") commando = key;
     }
