@@ -1,5 +1,5 @@
-const { getItem, generateAttributes } = require("../../../util/gameData");
 const ProfileWrapper = require("../../../util/ProfileWrapper");
+const { validateBuildingRequirements, consumeBuildingRequirements } = require("../../../util/homebaseBuildings");
 
 module.exports = {
     name: "UpgradeBuilding",
@@ -7,18 +7,22 @@ module.exports = {
         const { buildingId } = req.body;
         if (!buildingId) return res.status(400).json({ error: "missing_target_item_id" });
 
-        const profileWrapper = new ProfileWrapper(profile);
         const targetItem = profile.items[buildingId];
         if (!targetItem || !targetItem.templateId.startsWith("MyFortBuilding.")) return res.status(400).json({ error: "invalid_target_item" });
-        if (targetItem.attributes.level === 5) return res.status(400).json({ error: "max_level" }); // probably
 
-        // TODO: validate if the item can be upgraded, take resources
+        const currentLevel = Number(targetItem.attributes.level) || 0;
+        const nextLevel = currentLevel + 1;
+        if (nextLevel > 5) return res.status(400).json({ error: "max_level" });
+        if (targetItem.attributes.buildingState !== "CanUpgrade") return res.status(400).json({ error: "building_cannot_upgrade" });
 
-        profileWrapper.updateAttribute(buildingId, "level", targetItem.attributes.level + 1, req.mcp.profileChanges);
-        
-        if (targetItem.attributes.level === 5) {
-            profileWrapper.updateAttribute(buildingId, "buildingState", "Idle", req.mcp.profileChanges);
-        }
+        const buildingName = targetItem.templateId.slice("MyFortBuilding.".length);
+        const requirements = validateBuildingRequirements(profile, buildingName, nextLevel);
+        if (requirements.error) return res.status(400).json({ error: requirements.error, ...requirements });
+
+        const profileWrapper = new ProfileWrapper(profile);
+        consumeBuildingRequirements(profile, requirements.costs, req.mcp.profileChanges);
+        profileWrapper.updateAttribute(buildingId, "level", nextLevel, req.mcp.profileChanges);
+        profileWrapper.updateAttribute(buildingId, "buildingState", nextLevel >= 5 ? "Idle" : "CanUpgrade", req.mcp.profileChanges);
 
         await profile.save();
     }
