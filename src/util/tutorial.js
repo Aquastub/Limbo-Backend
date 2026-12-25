@@ -1,19 +1,12 @@
-// Limbo: the tutorial is each player's choice. To the game it is the Onboarding quests: the homebase's (name the home
-// base, build the hero building, recruit a hero), the first outpost's (Stonewood's first storm shield defense) and the
-// one after it. While any is open, Ray's "Getting Started" leads the way and the Friends list stays locked (the quest
-// manager's bTutorialCompleted). Play Limbo.bat asks the player and tells the backend they play on (POST
-// ot65/tutorial/skip or /play, from the player's own PC); the choice is kept per address, and when that player logs in
-// an account still in the tutorial is moved past it: what playing it would have left behind is put in place.
+// Limbo: the tutorial is each player's choice. The Onboarding quests are the homebase's (name the home
+// base, build the hero building, recruit a hero), the first outpost's storm shield defense and the one after it.
 const ProfileModel = require("../model/profile");
 const ProfileWrapper = require("./ProfileWrapper");
-const { completeQuest } = require("./quests");
+const quests = require("./quests");
 const { generateAttributes } = require("./gameData");
-const homebase = require("./homebase");
 
-// In the order they come: finishing the first outpost's quest gives the one after it (and the outpost's next quests).
 const kOnboarding = ["Quest.homebaseonboarding", "Quest.outpostquest_t1_l1", "Quest.homebaseonboardingafteroutpost"];
 
-// The four heroes of this build, as the tutorial's recruit step makes them (level 20).
 const kHeroes = [
     { templateId: "Hero.class_commando", name: "Sam \"Ace\" Torres", gender: 1 },
     { templateId: "Hero.class_constructor", name: "Maya \"Rivet\" Brooks", gender: 2 },
@@ -21,7 +14,7 @@ const kHeroes = [
     { templateId: "Hero.class_outlander", name: "Rae \"Scout\" Lin", gender: 2 },
 ];
 
-const g_skip = new Map();  // player's address -> true (skip) / false (play it)
+const g_skip = new Map();
 
 function clientIp(req) {
     return (req.socket.remoteAddress || "").replace(/^::ffff:/, "");
@@ -33,25 +26,23 @@ function setChoice(req, skip) {
 
 function inTutorial(profile) {
     return Object.values(profile.items).some((item) =>
-        kOnboarding.includes(String(item.templateId).toLowerCase().replace(/^quest\./, "Quest.")) && item.attributes.quest_state !== "Claimed");
+        kOnboarding.includes(String(item.templateId).toLowerCase().replace(/^quest\./, "Quest.")) &&
+        item.attributes.quest_state !== "Claimed");
 }
 
-// A quest done and claimed, as the game would leave it: completeQuest gives its rewards (the next quests among them).
-function claim(profile, templateId) {
+function claimTutorialQuest(profile, templateId) {
     const wrapper = new ProfileWrapper(profile);
-    const quest = wrapper.findTemplateId(templateId);
-    if (!quest || quest.value.attributes.quest_state === "Claimed") return;
-    completeQuest(profile, templateId);
-    wrapper.updateAttribute(quest.key, "quest_state", "Claimed");
-    wrapper.updateAttribute(quest.key, "state", "Claimed");
+    const found = wrapper.findTemplateId(templateId);
+    if (!found || found.value.attributes.quest_state === "Claimed") return;
+
+    if (found.value.attributes.quest_state !== "Completed")
+        quests.completeQuest(profile, templateId);
+    quests.claimQuestRewards(profile, found.key);
 }
 
-// What finishing the tutorial leaves: its quests claimed (with the first outpost's rewards and next quests), a named
-// home base, recruited heroes (the Commando the default), the tutorial's gameplay stats, and the buildings that waited
-// for it.
 function skip(profile, username) {
     const wrapper = new ProfileWrapper(profile);
-    for (const templateId of kOnboarding) claim(profile, templateId);
+    for (const templateId of kOnboarding) claimTutorialQuest(profile, templateId);
 
     const stats = profile.stats.attributes;
     if (!stats.homebase || !stats.homebase.townName)
@@ -65,7 +56,7 @@ function skip(profile, username) {
             continue;
         }
         const attributes = generateAttributes(hero.templateId);
-        Object.assign(attributes, { hero_name: hero.name, gender: hero.gender, level: 20, mode_loadouts: [] });
+        Object.assign(attributes, { hero_name: hero.name, gender: hero.gender, mode_loadouts: [] });
         const key = wrapper.addItem({ templateId: hero.templateId, attributes, quantity: 1 });
         if (hero.templateId === "Hero.class_commando") commando = key;
     }
@@ -75,11 +66,8 @@ function skip(profile, username) {
     for (const [statName, statValue] of [["homebase_personalized", 1], ["homebase_builtbuilding", 1], ["homebase_recruitedhero", kHeroes.length]])
         if (!gameplay.some((s) => s.statName === statName)) gameplay.push({ statName, statValue });
     wrapper.updateStat("gameplay_stats", gameplay);
-
-    homebase.maxOutBuildings(profile);
 }
 
-// At login: an account still in the tutorial skips (the rest of) it when its player chose that.
 async function applyChoice(req, user) {
     if (g_skip.get(clientIp(req)) !== true) return;
     const profile = await ProfileModel.findOne({ accountId: user.accountId, profileId: "profile0" });
