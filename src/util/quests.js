@@ -5,6 +5,11 @@ function objectiveRowNames(objective) {
     const names = [];
     const primary = objective?.ObjectiveStatHandle?.RowName;
     if (typeof primary === "string" && primary && primary.toLowerCase() !== "none") names.push(primary.toLowerCase());
+    // TestQuest's Stonewood objective is exported with RowName=None, but its description
+    // identifies Location 1 (Stonewood); ObjectiveStatTable defines that event as complete_pve01.
+    if ((!primary || primary.toLowerCase() === "none") &&
+        /location\\s*1\\s*\\(stonewood\\)/i.test(objective?.Description?.SourceString || ""))
+        names.push("complete_pve01");
 
     for (const alternative of objective?.AlternativeStatHandles || []) {
         const rowName = typeof alternative === "string" ? alternative : alternative?.RowName;
