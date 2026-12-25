@@ -443,6 +443,10 @@ module.exports = (app) => {
         const objectiveEvents = [];
         if (/MissionGen_.*Gate/i.test(generator)) objectiveEvents.push({ statName: "complete_gate", count: 1 });
         if (/MissionGen_RetrieveTheData/i.test(generator)) objectiveEvents.push({ statName: "complete_retrievedata", count: 1 });
+        const theater = (worldInfo.theaters || []).find((entry) => entry.uniqueId === theaterId);
+        const theaterTags = theater?.runtimeInfo?.theaterTags?.gameplayTags || [];
+        if (theaterTags.some((tag) => tag.tagName === "Stat.Theater.PvE01"))
+            objectiveEvents.push({ statName: "complete_pve01", count: 1 });
         const objectivesChanged = quests.advanceObjectives(profile, objectiveEvents, false);
 
         const outpostQuest = outpost > 0 && Object.values(profile.items)
