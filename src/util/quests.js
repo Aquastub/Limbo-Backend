@@ -191,7 +191,7 @@ function checkForCompleteQuests(profile, profileChanges = []) {
 
         const allComplete = objectives.every((objective) => {
             const names = objectiveRowNames(objective);
-            if (!names.length) return true;
+            if (!names.length) return false;
             const target = Math.max(0, Number(objective.Count) || 0);
             return names.some((name) => (Number(item.attributes?.[`completion_${name}`]) || 0) >= target);
         });
