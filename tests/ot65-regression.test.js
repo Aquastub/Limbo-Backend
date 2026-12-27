@@ -462,10 +462,24 @@ test('critical amplifier and cart track schematics and items cannot be recycled'
         assert.equal(p.items.mission.quantity,2);assert.equal(req.mcp.profileChanges.length,0);assert.equal(p.saved,undefined);
     }
 });
-test('launcher permadeath status is read-only and reflects backend environment',async()=>{
+test('Normal is the only mode and launcher permadeath is always disabled',async()=>{
     const previous=process.env.OT65_PERMADEATH;
-    try {const p=profile();for(const enabled of [false,true,false]) {process.env.OT65_PERMADEATH=enabled?'1':'0';const result=await route('GET','permadeath',p);assert.equal(result.code,200);assert.deepEqual(result.body,{enabled});assert.equal(p.saved,undefined);}}
-    finally {if(previous===undefined)delete process.env.OT65_PERMADEATH;else process.env.OT65_PERMADEATH=previous;}
+    try {
+        const p=profile({hero:item('Hero.class_commando')},{defaultHeroId:'hero'});
+        for(const setting of [undefined,'0','1']) {
+            if(setting===undefined) delete process.env.OT65_PERMADEATH;
+            else process.env.OT65_PERMADEATH=setting;
+            const result=await route('GET','permadeath',p);
+            assert.equal(result.code,200);
+            assert.deepEqual(result.body,{enabled:false});
+        }
+        const load=await route('GET','loadout/:accountId',p);
+        assert.doesNotMatch(load.body,/permadeath_hero/);
+        assert.equal(p.items.hero.templateId,'Hero.class_commando');
+    } finally {
+        if(previous===undefined) delete process.env.OT65_PERMADEATH;
+        else process.env.OT65_PERMADEATH=previous;
+    }
 });
 
 test('Update 51 Survivor Llama purchase and opening yields five personnel',async()=>{
@@ -499,28 +513,23 @@ test('Update 51 backpack equipment levels and ammo round trip; actual trap templ
     const r=await route('GET','loadout/:accountId',p,{},t);assert.match(r.body,/schematic weapon assault_auto_t02 3/);assert.match(r.body,/schematic trap trap_wall_darts_wood_t02 4/);assert.ok(r.body.includes(`backpack ${weapon} 1 1 72 3 12`));assert.ok(r.body.includes(`backpack ${path} 3 -1 -1 4 0`));
 });
 
-test('void death in an outpost removes only the fallen hero, preserves validated vault and structures, and is replay safe',async()=>{
-    const t=require('../common/world_info.json').missions[0];
-    const m=t.availableMissions.find(x=>/MissionGen_TheOutpost_PvE_01\b/.test(x.missionGenerator));
-    const meta={outpost:1,theaterId:t.theaterId,missionGuid:m.missionGuid};
-    const path='/Game/Weapons/AmmoItemData/AmmoDataBulletsMedium.AmmoDataBulletsMedium';
-    const pieces=[{path:'/Game/Building/ActorBlueprints/Player/Wood/L1/PBWA_W1_Solid.PBWA_W1_Solid_C',position:[1,2,3],rotation:[0,90,0],mirrored:false}];
-    const items=[{path,count:40,durability:-1,level:1,loadedAmmo:0}];
-    const p=profile({dead:item('Hero.class_commando',1,{hero_name:'Void Tester'}),next:item('Hero.class_ninja'),s:item('Schematic.ammo_bulletsmedium'),ammo:item('Ammo.ammodatabulletsmedium',10)},{defaultHeroId:'dead',limbo_outposts:{1:{Outpost_StorageVault:1,Outpost_HarvestingOptimizer:5}}});
-    const theater=profile({},{limbo_outpost_builds:{2:pieces},limbo_outpost_storage:{2:items}});
-    const body={accountId,deathHeroId:'dead',voidDeath:true,backpack:[],materialCounts:[{path,count:0}],outpostBuilds:{...meta,pieces},storageVault:{...meta,items}};
-    assert.equal((await route('POST','zone/leave',p,{...body,voidDeath:'true'},theater)).code,400);
-    assert.equal((await route('POST','zone/leave',p,{...body,voidDeath:false},theater)).code,400);
-    assert.equal((await route('POST','zone/leave',p,{...body,storageVault:{...body.storageVault,outpost:2}},theater)).code,400);
-    assert.ok(p.items.dead);assert.equal(theater.saved,undefined);
-    assert.equal((await route('POST','zone/leave',p,body,theater)).code,200);
-    assert.equal(p.items.dead,undefined);assert.ok(p.items.next&&p.items.s);assert.equal(p.stats.attributes.defaultHeroId,'next');
-    assert.equal(p.stats.attributes.limbo_outposts[1].Outpost_HarvestingOptimizer,5);
-    assert.deepEqual(p.stats.attributes.ot65_fallen_hero,{id:'dead',name:'Void Tester'});
-    assert.deepEqual(theater.stats.attributes.limbo_outpost_builds,{1:pieces,2:pieces});
-    assert.deepEqual(theater.stats.attributes.limbo_outpost_storage,{1:items,2:items});
-    assert.equal((await route('POST','zone/leave',p,body,theater)).body.alreadyRemoved,true);
-    assert.equal(p.saved,1);assert.equal(theater.saved,1);
+test('Normal mode rejects legacy permadeath reports without changing heroes or inventory',async()=>{
+    const p=profile({
+        dead:item('Hero.class_commando',1,{hero_name:'Normal Tester'}),
+        next:item('Hero.class_ninja'),
+        ammo:item('Ammo.ammodatabulletsmedium',10)
+    },{defaultHeroId:'dead'});
+    const theater=profile({weapon:item('Weapon.test_weapon',1)});
+    const body={accountId,deathHeroId:'dead',voidDeath:true,backpack:[],materialCounts:[]};
+    const result=await route('POST','zone/leave',p,body,theater);
+    assert.equal(result.code,409);
+    assert.deepEqual(result.body,{error:'permadeath_disabled'});
+    assert.ok(p.items.dead&&p.items.next&&p.items.ammo);
+    assert.equal(p.stats.attributes.defaultHeroId,'dead');
+    assert.equal(p.stats.attributes.ot65_fallen_hero,undefined);
+    assert.equal(Object.keys(theater.items).length,1);
+    assert.equal(p.saved,undefined);
+    assert.equal(theater.saved,undefined);
 });
 
 test('Update 56 independent death poll is read-only, preserves pending named death until exact acknowledgment',async()=>{
