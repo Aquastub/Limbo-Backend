@@ -919,7 +919,7 @@ module.exports = Object.assign((app, options = {}) => {
     });
     app.get("/fortnite/api/game/v2/ot65/permadeath", (req,res) => {
         if(!isLocal(req)) return res.status(403).json({error:"local_only"});
-        return res.json({enabled:process.env.OT65_PERMADEATH !== "0"});
+        return res.json({enabled:false});
     });
     // A native outpost mission observed a completed defense leg. Never grant progress just for entering or deploying.
     app.post("/fortnite/api/game/v2/ot65/outpost/defense", async (req,res) => {
@@ -955,7 +955,7 @@ module.exports = Object.assign((app, options = {}) => {
         const region = regionAccess.regionOf(theaterId);
         const playerProfile = await ProfileModel.findOne({accountId,profileId:"profile0"});
         if (region > 1 && (!playerProfile || region > regionAccess.maxRegion(playerProfile))) return res.status(403).json({error:"region_locked"});
-        if (process.env.OT65_PERMADEATH !== "0" && playerProfile && !Object.values(playerProfile.items).some(i=>i.templateId?.startsWith("Hero."))) return res.status(403).json({error:"recruit_hero_first"});
+        
         for (const [key, lobby] of lobbies) {
             if (!liveLobby(lobby)) {
                 lobbies.delete(key);
@@ -1392,7 +1392,6 @@ module.exports = Object.assign((app, options = {}) => {
             const a = hero.attributes || {};
 
             lines.push(`hero ${heroAssetOf(hero.templateId)}`);
-            if (process.env.OT65_PERMADEATH !== "0" && /^[a-zA-Z0-9-]{1,64}$/.test(stats.defaultHeroId)) lines.push(`permadeath_hero ${stats.defaultHeroId}`);
             lines.push(`gender ${heroVariants.normalizeGender(a.gender) || 1}`);
             lines.push(`hero_pitch ${require("../util/heroVoice52").pitchFor(hero,stats.defaultHeroId)}`);
             if(heroVariants.valid(hero.templateId,a.gender,a.ot65_variant))lines.push(`hero_variant ${a.ot65_variant}`);
@@ -1670,9 +1669,8 @@ module.exports = Object.assign((app, options = {}) => {
             });
         }
 
-        if (typeof voidDeath !== "boolean" || (voidDeath && !deathHeroId)) return res.status(400).json({error:"invalid_void_death_report"});
-        if (deathHeroId !== undefined && (process.env.OT65_PERMADEATH === "0" || !/^[a-zA-Z0-9-]{1,64}$/.test(deathHeroId) || preserveBackpack || !Array.isArray(materialCounts)))
-            return res.status(400).json({error:"invalid_death_report"});
+        // OT6.5 runs Normal difficulty only. Reject stale clients attempting the old permadeath transaction.
+        if (voidDeath || deathHeroId !== undefined) return res.status(409).json({error:"permadeath_disabled"});
 
         for (const entry of backpack) {
             if (!entry ||
