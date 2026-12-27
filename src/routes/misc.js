@@ -45,14 +45,24 @@ module.exports = (app) => {
     });
 
     app.post('/fortnite/api/game/v2/world/validate', (req, res) => {
-        const { theaterId, theaterMissionId, zoneThemeClass, worldId } = req.body;
+        const { theaterId, theaterMissionId, zoneThemeClass, worldId } = req.body || {};
+        const trace = { theaterId: theaterId || null, theaterMissionId: theaterMissionId || null, zoneThemeClass: zoneThemeClass || null, worldId: worldId || null };
 
-        if (!theaterId || !theaterMissionId || !zoneThemeClass) return res.status(400).end();
+        if (!theaterId || !theaterMissionId || !zoneThemeClass) {
+            console.warn('[OT6.5] world/validate rejected: missing required mission fields', trace);
+            return res.status(400).end();
+        }
         const theater = worldInfo.missions.find((theater) => theater.theaterId === theaterId);
-        if (!theater) return res.status(404).end();
+        if (!theater) {
+            console.warn('[OT6.5] world/validate rejected: unknown theater', trace);
+            return res.status(404).end();
+        }
 
         const mission = theater.availableMissions.find((mission) => mission.missionGuid === theaterMissionId);
-        if (!mission) return res.status(404).end();
+        if (!mission) {
+            console.warn('[OT6.5] world/validate rejected: mission not found in theater', trace);
+            return res.status(404).end();
+        }
 
         const missionData = {
             worldId,
@@ -66,6 +76,7 @@ module.exports = (app) => {
             zoneModifiers: []
         };
 
+        console.log('[OT6.5] world/validate accepted:', { ...trace, missionGenerator: mission.missionGenerator, tileIndex: mission.tileIndex });
         res.json(missionData);
     });
 
