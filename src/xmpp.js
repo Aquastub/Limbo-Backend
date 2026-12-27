@@ -9,6 +9,7 @@ const net = require("net");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const UserModel = require("./model/user");
+const heroEmotes49 = require("./util/heroEmotes49");
 
 const kPort = Number(process.env.XMPP_PORT || 5222);
 const kDomain = "prod.ol.epicgames.com";
@@ -168,6 +169,10 @@ function handleRoomPresence(client, element) {
 function handleMessage(client, element) {
     const to = element.attrs.to || "";
     const body = child(element, "body");
+    if (client.jid && heroEmotes49.submit(client.accountId, body?.text)) {
+        console.log(`[hero50] local preview emote accepted: ${body.text.trim().toLowerCase()}`);
+        return;
+    }
     if (element.attrs.type === "groupchat") {
         const occupants = rooms.get(bare(to));
         if (!occupants) return;

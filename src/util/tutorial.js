@@ -8,6 +8,7 @@ const ProfileModel = require("../model/profile");
 const ProfileWrapper = require("./ProfileWrapper");
 const { completeQuest } = require("./quests");
 const { generateAttributes } = require("./gameData");
+const homebase = require("./homebase");
 
 // In the order they come: finishing the first outpost's quest gives the one after it (and the outpost's next quests).
 const kOnboarding = ["Quest.homebaseonboarding", "Quest.outpostquest_t1_l1", "Quest.homebaseonboardingafteroutpost"];
@@ -40,9 +41,7 @@ function claim(profile, templateId) {
     const wrapper = new ProfileWrapper(profile);
     const quest = wrapper.findTemplateId(templateId);
     if (!quest || quest.value.attributes.quest_state === "Claimed") return;
-    completeQuest(profile, templateId);
-    wrapper.updateAttribute(quest.key, "quest_state", "Claimed");
-    wrapper.updateAttribute(quest.key, "state", "Claimed");
+    completeQuest(profile, templateId, [], { autoClaim: true });
 }
 
 // What finishing the tutorial leaves: its quests claimed (with the first outpost's rewards and next quests), a named
@@ -64,7 +63,7 @@ function skip(profile, username) {
             continue;
         }
         const attributes = generateAttributes(hero.templateId);
-        Object.assign(attributes, { hero_name: hero.name, gender: hero.gender, mode_loadouts: [] });
+        Object.assign(attributes, { hero_name: hero.name, gender: hero.gender, level: 20, mode_loadouts: [] });
         const key = wrapper.addItem({ templateId: hero.templateId, attributes, quantity: 1 });
         if (hero.templateId === "Hero.class_commando") commando = key;
     }
@@ -75,10 +74,12 @@ function skip(profile, username) {
         if (!gameplay.some((s) => s.statName === statName)) gameplay.push({ statName, statValue });
     wrapper.updateStat("gameplay_stats", gameplay);
 
+    homebase.maxOutBuildings(profile);
 }
 
 // At login: an account still in the tutorial skips (the rest of) it when its player chose that.
 async function applyChoice(req, user) {
+    return; // Vanilla: every account plays the tutorial; skipping is disabled.
     if (g_skip.get(clientIp(req)) !== true) return;
     const profile = await ProfileModel.findOne({ accountId: user.accountId, profileId: "profile0" });
     if (!profile || !inTutorial(profile)) return;
