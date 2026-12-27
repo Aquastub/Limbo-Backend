@@ -6,7 +6,8 @@ const infiniteSize = [
     "AccountResource",
     "Token",
     "Resource",
-    "Currency"
+    "Currency",
+    "Ammo"
 ]
 
 // this is also the remove priority
@@ -166,7 +167,9 @@ module.exports = class ProfileWrapper {
                 let quantityToAdd = remainingQuantity;
 
                 if (item.quantity + remainingQuantity > maxStackSize) {
-                    quantityToAdd = maxStackSize - item.quantity;
+                    // A stack already over the cap (accounts start with 100000 of each ingredient) takes nothing more;
+                    // without the floor this went negative and looped forever.
+                    quantityToAdd = Math.max(0, maxStackSize - item.quantity);
                 }
 
                 item.quantity += quantityToAdd;

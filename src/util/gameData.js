@@ -1,15 +1,20 @@
 const fs = require('fs');
 const { type } = require('os');
 const path = require('path');
-const walk = require('walkdir');
+function walkFiles(dir, callback) {
+    for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+        const file = path.join(dir, entry.name);
+        if (entry.isDirectory()) walkFiles(file, callback);
+        else if (entry.isFile() && file.endsWith('.json')) callback(file);
+    }
+}
 
 // this runs before the server starts
 const GAME_DATA_FOLDER = path.join(__dirname, '../../common/game_data');
 const gameData = {};
 const tables = {};
 
-walk.sync(GAME_DATA_FOLDER, (path, stat) => {
-    if (!stat.isFile()) return;
+walkFiles(GAME_DATA_FOLDER, (path) => {
 
     const file = fs.readFileSync(path);
     let json;
@@ -21,19 +26,19 @@ walk.sync(GAME_DATA_FOLDER, (path, stat) => {
         return;
     }
 
-    for (element in json) {
+    for (const element in json) {
         const data = json[element];
-        if (!data.Type) return;
+        if (!data?.Type) continue;
 
         if (data.Type.endsWith("Table")) {
             tables[data.Name] = data;
-            return
+            continue
         }
 
         const templateId = generateTemplateId(data);
         if (!templateId) {
             // console.error(`Failed to generate templateId for ${data.Type} ${data.Name}`);
-            return;
+            continue;
         }
 
         data.templateId = templateId;
@@ -109,6 +114,15 @@ const getTable = (name) => {
     return tables[name];
 }
 
+// Physical weapon/trap durability is data-driven in OT6.5. Use the actual stat row and rarity.
+const originalDurability = (templateId) => {
+    const p=getItem(templateId)?.Properties;
+    const handle=p?.WeaponStatHandle;
+    const table=handle?.DataTable?.ObjectName?.match(/'([^']+)'/)?.[1];
+    const stat=table&&getTable(table)?.Rows?.[handle.RowName];
+    const durability=getTable('WeaponDurabilityRarity')?.Rows?.[stat?.DurabilityRowName]?.[p?.Rarity?.split('::').pop()||'Handmade'];
+    return Number.isFinite(durability)&&durability>0?durability:null;
+};
 const generateAttributes = (templateId) => {
     let attributes = {
         max_level_bonus: 0,
@@ -153,7 +167,7 @@ const generateAttributes = (templateId) => {
         case "Weapon":
         case "Food":
             attributes.alterationDefinitions = [];
-            attributes.durability = 375; // ill just put this here for now
+            attributes.durability = originalDurability(templateId) ?? 375; // retain legacy fallback for definitions without a row
             attributes.inventory_overflow_date = false;
             attributes.itemSource = null;
             attributes.level = 1;
@@ -164,9 +178,15 @@ const generateAttributes = (templateId) => {
             attributes.gender = 1;
             attributes.mode_loadouts = [];
             break;
-        case "Worker":
-            attributes.personality = "Default"; // TODO call up prokat ion wanna make this
+        case "Worker": {
+            // Workers carry their personality in the definition's FixedPersonalityTag ("...Personality.IsCurious"). Taking
+            // it from the data keeps the matching/mismatching synergy bonus honest instead of a fixed "Default" string,
+            // which lines up with no building tag at all.
+            const workerData = getItem(templateId);
+            const personalityTag = workerData?.Properties?.FixedPersonalityTag?.[0];
+            attributes.personality = personalityTag ? personalityTag.split(".").pop().replace(/^Is/, "") : "";
             break;
+        }
         default:
             break;
     }
@@ -175,6 +195,7 @@ const generateAttributes = (templateId) => {
 };
 
 module.exports = {
+    originalDurability,
     getItem,
     getTable,
     generateAttributes,

@@ -22,7 +22,9 @@ const generatorPath = (name) => `/Game/World/MissionGens/MissionGen_${name}.Miss
     const served = {};
     for (const theater of worldInfo.missions || []) {
         for (const mission of theater.availableMissions || []) {
-            const name = (mission.missionGenerator || "").split(".").pop().replace(/^MissionGen_|_C$/g, "");
+            const sourceGenerator = mission.sourceMissionGenerator || mission.missionGenerator || "";
+            const name = sourceGenerator.split(".").pop().replace(/^MissionGen_|_C$/g, "");
+            if (!mission.sourceMissionGenerator) mission.sourceMissionGenerator = sourceGenerator;
             if (kClientGenerators.has(name)) continue;
             const nearest = (kNearestGenerator.find(([pattern]) => pattern.test(name)) || [null, "1Gate"])[1];
             mission.missionGenerator = generatorPath(nearest);
@@ -32,23 +34,13 @@ const generatorPath = (name) => `/Game/World/MissionGens/MissionGen_${name}.Miss
     const count = Object.values(served).reduce((a, b) => a + b, 0);
     if (count) console.log(`[OT6.5] ${count} mission(s) served with a generator this client has: ${Object.entries(served).map(([k, n]) => `${k} x${n}`).join(", ")}`);
 }
-// Limbo: no tile waits on anything (a few wait on outpost quests); the power locks go with the fully built homebase
-// (util/homebase.js).
-for (const theater of worldInfo.theaters || []) {
-    for (const tile of theater.tiles || []) {
-        tile.requirements = {
-            ...tile.requirements,
-            commanderLevel: 0, personalPowerRating: 0, partyPowerRating: 0,
-            activeQuestDefinition: "None", questDefinition: "None", itemDefinition: "None",
-            objectiveStatHandle: { dataTable: "None", rowName: "None" },
-        };
-    }
-}
-
+const {displayedRewards} = require('../util/dailyMissionRewards');
+require('../util/regionAccess').applyRequirements(worldInfo);
 module.exports = (app) => {
     app.get('/fortnite/api/game/v2/world/info', (req, res) => {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.write(JSON.stringify(worldInfo));
+        const shown = {...worldInfo,missions:worldInfo.missions.map(t=>({...t,availableMissions:t.availableMissions.map(m=>({...m,missionRewards:displayedRewards(m,t.theaterId)}))}))};
+        res.write(JSON.stringify(shown));
         res.end();
     });
 
@@ -67,7 +59,7 @@ module.exports = (app) => {
             theaterId,
             theaterMissionId,
             zoneThemeClass,
-            missionRewards: mission.missionRewards,
+            missionRewards: displayedRewards(mission,theaterId),
             missionGenerator: mission.missionGenerator,
             zoneDifficultyInfo: mission.missionDifficultyInfo,
             tileIndex: mission.tileIndex,
@@ -79,7 +71,7 @@ module.exports = (app) => {
 
     app.get('/fortnite/api/storefront/v2/catalog', (req, res) => {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.write(JSON.stringify(catalog));
+        res.write(JSON.stringify(require('../util/debugCurrency').debugCatalog(catalog,req)));
         res.end();
     });
 
@@ -151,7 +143,7 @@ module.exports = (app) => {
     app.get([
         "/catalog/api/shared/bulk/offers",
     ], (req, res) => {
-        res.json({})
+        res.json(require('../util/debugCurrency').bulkOffers(catalog,req))
     });
 
     app.get("/friends/api/public/list/fortnite/:accountId/recentPlayers", (req, res) => {
