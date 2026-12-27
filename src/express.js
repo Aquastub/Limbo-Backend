@@ -14,6 +14,10 @@ module.exports = (app) => {
     // log every request
     app.use((req, res, next) => {
         console.log(`[${new Date().toLocaleString()}] ${req.method} ${req.url}`);
+        const requestStartedAt = Date.now();
+        res.on("finish", () => {
+            console.log(`[HTTP] ${req.method} ${req.path} -> ${res.statusCode} (${Date.now() - requestStartedAt}ms)`);
+        });
 
 		res._json = res.json;
 		res.json = function(obj) {
