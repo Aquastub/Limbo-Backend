@@ -319,15 +319,13 @@
             },
             "itemDefinition": "None"
           },
-          "linkedQuests": [
-            
-          ],
+          "linkedQuests": [],
           "xCoordinate": 9,
           "yCoordinate": 8,
           "missionWeightOverrides": [
             {
               "weight": 1,
-              "missionGenerator": "/Game/World/MissionGens/MissionGen_TheOutpost_PvE_02.MissionGen_TheOutpost_PvE_02_C"
+              "missionGenerator": "/Game/World/MissionGens/MissionGen_TheOutpost_PvE_01.MissionGen_TheOutpost_PvE_01_C"
             }
           ],
           "difficultyWeightOverrides": [
@@ -335,7 +333,7 @@
               "weight": 1,
               "difficultyInfo": {
                 "dataTable": "DataTable'/Game/Balance/DataTables/GameDifficultyGrowthBounds.GameDifficultyGrowthBounds'",
-                "rowName": "OutpostNormalZone1"
+                "rowName": "TheaterStartZone1"
               }
             }
           ],
@@ -384,9 +382,7 @@
             },
             "itemDefinition": "None"
           },
-          "linkedQuests": [
-            
-          ],
+          "linkedQuests": [],
           "xCoordinate": 9,
           "yCoordinate": 10,
           "missionWeightOverrides": [],
@@ -2508,9 +2504,7 @@
             },
             "itemDefinition": "None"
           },
-          "linkedQuests": [
-            
-          ],
+          "linkedQuests": [],
           "xCoordinate": 9,
           "yCoordinate": 8,
           "missionWeightOverrides": [
@@ -2573,9 +2567,7 @@
             },
             "itemDefinition": "None"
           },
-          "linkedQuests": [
-            
-          ],
+          "linkedQuests": [],
           "xCoordinate": 9,
           "yCoordinate": 10,
           "missionWeightOverrides": [],
@@ -15417,6 +15409,20 @@
           },
           "tileIndex": 44,
           "availableUntil": "9999-12-31T23:59:59.999Z"
+        },
+        {
+          "missionGuid": "6A5026B5E31B45D5A2E3E00F65000001",
+          "missionRewards": {
+            "tierGroupName": "Outpost_StormShield",
+            "items": []
+          },
+          "missionGenerator": "/Game/World/MissionGens/MissionGen_TheOutpost_PvE_01.MissionGen_TheOutpost_PvE_01_C",
+          "missionDifficultyInfo": {
+            "dataTable": "DataTable'/Game/Balance/DataTables/GameDifficultyGrowthBounds.GameDifficultyGrowthBounds'",
+            "rowName": "TheaterStartZone1"
+          },
+          "tileIndex": 0,
+          "availableUntil": "9999-12-31T23:59:59.999Z"
         }
       ],
       "nextRefresh": "2017-07-22T04:19:45.000Z"
@@ -16146,9 +16152,8 @@
           "tileIndex": 50,
           "availableUntil": "9999-12-31T23:59:59.999Z"
         }
-      ] 
+      ]
     },
-    
     {
       "theaterId": "E6ECBD064B153234656CB4BDE6743870",
       "availableMissions": [
