@@ -208,7 +208,6 @@ test('Normal-only mode rejects stale permadeath reports and preserves heroes',as
         assert.equal(p.stats.attributes.defaultHeroId,'h');
         assert.ok(p.items.s);
         assert.equal(new Wrapper(p).getQuantity('Resource.wooditemdata'),50);
-        assert.deepEqual(t.items.w,t.items.w);
         const normal=await route('POST','zone/leave',p,{accountId,backpack:[],materialCounts:[{path:'/Game/Loot/ResourcePickups/WoodItemData.WoodItemData',count:50}]},t);
         assert.equal(normal.code,200);
         assert.equal(p.items.h.templateId,'Hero.class_commando');
