@@ -1,6 +1,6 @@
 const { getItem } = require("../../../util/gameData");
 const ProfileWrapper = require("../../../util/ProfileWrapper");
-const { validateBuildingRequirements, consumeBuildingRequirements } = require("../../../util/homebaseBuildings");
+const buildCosts = require("../../../util/buildCosts");
 
 module.exports = {
     name: "CreateBuilding",
@@ -15,12 +15,13 @@ module.exports = {
         const profileWrapper = new ProfileWrapper(profile);
         const buildingItem = profileWrapper.findTemplateId(templateId);
         if (!buildingItem) return res.status(400).json({ error: "building_not_found" });
+
         if (buildingItem.value.attributes.buildingState !== "CanBuild") return res.status(400).json({ error: "building_cannot_build" });
 
-        const requirements = validateBuildingRequirements(profile, item.Name, 1);
-        if (requirements.error) return res.status(400).json({ error: requirements.error, ...requirements });
+        const payment = require("../../../util/homebaseCosts").pay(profile, templateId, 1);
+        if (payment.error) return res.status(400).json(payment);
+        req.mcp.profileChanges.push(...payment.changes);
 
-        consumeBuildingRequirements(profile, requirements.costs, req.mcp.profileChanges);
         profileWrapper.updateAttribute(buildingItem.key, "level", 1, req.mcp.profileChanges);
         profileWrapper.updateAttribute(buildingItem.key, "buildingState", "CanUpgrade", req.mcp.profileChanges);
         profileWrapper.updateAttribute(buildingItem.key, "item_seen", true, req.mcp.profileChanges);

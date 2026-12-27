@@ -7,6 +7,7 @@ module.exports = {
         const defaultHeroId = req.body.defaultHeroId;
         if (!defaultHeroId) return res.status(400).json({ error: "missing_default_hero_id" });
         
+        if (!profile.items[defaultHeroId]?.templateId?.startsWith("Hero.")) return res.status(400).json({error:"invalid_hero_id"});
         profileWrapper.updateStat("defaultHeroId", defaultHeroId, req.mcp.profileChanges);
 
         await profile.save();
