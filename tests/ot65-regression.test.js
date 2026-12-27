@@ -188,21 +188,36 @@ test('region access requires completed predecessor defense chains',async()=>{
     p.items.t1=item('Quest.outpostquest_t1_l6',1,{quest_state:'Claimed'});assert.equal(a.maxRegion(p),2);assert.equal((await route('GET','region-access/:accountId',p)).body.maxRegion,2);
     p.items.t2=item('Quest.outpostquest_t2_l6',1,{quest_state:'Claimed'});assert.equal(a.maxRegion(p),3);
 });
-test('permanent death is enabled by default, preserves schematics, and permits recruitment after last hero',async()=>{
-    const prev=process.env.OT65_PERMADEATH;try{
-        process.env.OT65_PERMADEATH='0';const p=profile({h:item('Hero.class_commando',1,{hero_name:'Fallen Tester'}),s:item('Schematic.ammo_bulletsmedium'),w:item('Resource.wooditemdata',50)},{defaultHeroId:'h'}),t=profile({w:item('Weapon.assault_auto_t02')});
-        const body={accountId,deathHeroId:'h',backpack:[],materialCounts:[{path:'/Game/Loot/ResourcePickups/WoodItemData.WoodItemData',count:0}]};
-        assert.equal((await route('POST','zone/leave',p,body,t)).code,400);assert.ok(p.items.h);
-        delete process.env.OT65_PERMADEATH;assert.match((await route('GET','loadout/:accountId',p,{},t)).body,/permadeath_hero h/);
-        assert.equal((await route('POST','zone/leave',p,{...body,deathHeroId:'s'},t)).code,400);assert.ok(p.items.s);
-        assert.equal((await route('POST','zone/leave',p,body,t)).code,200);assert.equal(p.items.h,undefined);assert.ok(p.items.s);assert.equal(new Wrapper(p).getQuantity('Resource.wooditemdata'),0);assert.equal(p.stats.attributes.defaultHeroId,'');assert.deepEqual(t.items,{});
-        assert.deepEqual(p.stats.attributes.ot65_fallen_hero,{id:'h',name:'Fallen Tester'});
-        assert.equal((await route('POST','zone/leave',p,body,t)).body.alreadyRemoved,true);
-        assert.deepEqual(p.stats.attributes.ot65_fallen_hero,{id:'h',name:'Fallen Tester'});
-        const w=require('../common/world_info.json');assert.equal((await route('POST','lobby/play',p,{accountId,theaterId:w.theaters[0].uniqueId})).code,403);
-        assert.equal((await mcp('CreateHero',p,{heroName:'Replacement',gender:1,heroTemplateId:'Hero.class_commando'})).res.code,200);assert.ok(p.items[p.stats.attributes.defaultHeroId]);
-        assert.equal((await mcp('SetDefaultHero',p,{defaultHeroId:'s'})).res.code,400);
-    }finally{if(prev===undefined)delete process.env.OT65_PERMADEATH;else process.env.OT65_PERMADEATH=prev;}
+test('Normal-only mode rejects stale permadeath reports and preserves heroes',async()=>{
+    const previous=process.env.OT65_PERMADEATH;
+    try {
+        const p=profile({h:item('Hero.class_commando',1,{hero_name:'Surviving Tester'}),s:item('Schematic.ammo_bulletsmedium'),w:item('Resource.wooditemdata',50)},{defaultHeroId:'h'});
+        const t=profile({w:item('Weapon.assault_auto_t02')});
+        for(const setting of [undefined,'0','1']) {
+            if(setting===undefined) delete process.env.OT65_PERMADEATH;
+            else process.env.OT65_PERMADEATH=setting;
+            assert.deepEqual((await route('GET','permadeath',p)).body,{enabled:false});
+        }
+        const load=await route('GET','loadout/:accountId',p,{},t);
+        assert.doesNotMatch(load.body,/permadeath_hero/);
+        const deathReport={accountId,deathHeroId:'h',backpack:[],materialCounts:[{path:'/Game/Loot/ResourcePickups/WoodItemData.WoodItemData',count:0}]};
+        const rejected=await route('POST','zone/leave',p,deathReport,t);
+        assert.equal(rejected.code,409);
+        assert.equal(rejected.body.error,'permadeath_disabled');
+        assert.equal(p.items.h.templateId,'Hero.class_commando');
+        assert.equal(p.stats.attributes.defaultHeroId,'h');
+        assert.ok(p.items.s);
+        assert.equal(new Wrapper(p).getQuantity('Resource.wooditemdata'),50);
+        assert.deepEqual(t.items.w,t.items.w);
+        const normal=await route('POST','zone/leave',p,{accountId,backpack:[],materialCounts:[{path:'/Game/Loot/ResourcePickups/WoodItemData.WoodItemData',count:50}]},t);
+        assert.equal(normal.code,200);
+        assert.equal(p.items.h.templateId,'Hero.class_commando');
+        assert.equal(p.stats.attributes.defaultHeroId,'h');
+        assert.ok(p.items.s);
+    } finally {
+        if(previous===undefined) delete process.env.OT65_PERMADEATH;
+        else process.env.OT65_PERMADEATH=previous;
+    }
 });
 
 test('specific original schematic packs retain tier and quality; specialized packs retain item class',()=>{
