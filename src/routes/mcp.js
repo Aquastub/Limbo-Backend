@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { verifyToken } = require("../util/middleware");
 const ProfileModel = require("../model/profile");
+const { withProfileOperation } = require("../util/profileOperationLock");
 const operations = {};
 
 (async () => {
@@ -41,73 +42,68 @@ module.exports = (app) => {
             const operation = operations[operationType][operationName];
             if (operation.allowedProfiles && !operation.allowedProfiles.includes(profileId)) return res.status(404).json({ error: "operation_not_valid" });
 
-            const profile = await ProfileModel.findOne({ accountId: accountId, profileId: profileId });
-            if (!profile) return res.status(404).json({ error: "profile_id_not_found" });
+            return withProfileOperation(accountId, profileId, async () => {
+                const profile = await ProfileModel.findOne({ accountId: accountId, profileId: profileId });
+                if (!profile) return res.status(404).json({ error: "profile_id_not_found" });
 
-            req.mcp = { profileChanges: [] };
-            req.mcpError = (message, status = 400) => res.status(status).json({
-                errorCode: "errors.fortify.mcp.operation_failed",
-                errorMessage: message,
-                messageVars: [],
-                numericErrorCode: 0,
-                originatingService: "fortify-alpha",
-                intent: "prod"
-            });
+                req.mcp = { profileChanges: [] };
+                req.mcpError = (message, status = 400) => res.status(status).json({
+                    errorCode: "errors.fortify.mcp.operation_failed",
+                    errorMessage: message,
+                    messageVars: [],
+                    numericErrorCode: 0,
+                    originatingService: "fortify-alpha",
+                    intent: "prod"
+                });
 
-            const BaseRevision = profile.rvn || 0;
-            const QueryRevision = req.query.rvn || -1;
+                const BaseRevision = profile.rvn || 0;
+                const QueryRevision = req.query.rvn || -1;
 
-            try {
-                await operation.handle(req, res, profile);
-            } catch (error) {
-                console.error(`[MCP] ${operationName} errored:`, error);
-                return res.status(500).json({ error: "internal_server_error" });
-            }
+                try {
+                    await operation.handle(req, res, profile);
+                } catch (error) {
+                    console.error(`[MCP] ${operationName} errored:`, error);
+                    return res.status(500).json({ error: "internal_server_error" });
+                }
 
-            if (res.headersSent) {
-                console.log(`[MCP] ${operationName} already sent response.`);
-                return;
-            }
+                if (res.headersSent) {
+                    console.log(`[MCP] ${operationName} already sent response.`);
+                    return;
+                }
             
-            if (QueryRevision !== BaseRevision) {
-                req.mcp.profileChanges = [{
-                    "changeType": "fullProfileUpdate",
-                    "profile": profile
-                }];
-            }
+                if (QueryRevision !== BaseRevision) {
+                    req.mcp.profileChanges = [{
+                        "changeType": "fullProfileUpdate",
+                        "profile": profile
+                    }];
+                }
 
-            return res.json({
-                profileRevision: profile.rvn || 0,
-                profileId: profile.profileId,
-                profileChangesBaseRevision: BaseRevision,
-                ...req.mcp,
-                profileCommandRevision: profile.commandRevision || 0,
-                serverTime: new Date().toISOString(),
-                responseVersion: 1
+                return res.json({
+                    profileRevision: profile.rvn || 0,
+                    profileId: profile.profileId,
+                    profileChangesBaseRevision: BaseRevision,
+                    ...req.mcp,
+                    profileCommandRevision: profile.commandRevision || 0,
+                    serverTime: new Date().toISOString(),
+                    responseVersion: 1
+                });
             });
         }
         
-        // Fallback: operation has no implementation. Rather than 404 (which fails the in-game action),
-        // return a valid no-op MCP response so the client proceeds. Still logged so missing ops are visible.
-        console.log(`[MCP] ${operationName} is not implemented yet (returning no-op).`);
+        // Operation belongs to a known type but has no implementation on this server.
+        // Answer with the client-visible MCP error envelope rather than a no-op success, so the
+        // in-game action reads as failed instead of silently doing nothing. Logged with the body
+        // so the missing handler can be implemented against a real request.
+        console.log(`[MCP] ${operationName} (${operationType}) is not implemented -> errors.fortify.mcp.operation_not_implemented`);
         console.log(req.body);
 
-        const profile = await ProfileModel.findOne({ accountId, profileId });
-        if (!profile) return res.status(404).json({ error: "profile_id_not_found" });
-
-        const BaseRevision = profile.rvn || 0;
-        const QueryRevision = req.query.rvn || -1;
-
-        return res.json({
-            profileRevision: profile.rvn || 0,
-            profileId: profile.profileId,
-            profileChangesBaseRevision: BaseRevision,
-            profileChanges: QueryRevision !== BaseRevision
-                ? [{ changeType: "fullProfileUpdate", profile }]
-                : [],
-            profileCommandRevision: profile.commandRevision || 0,
-            serverTime: new Date().toISOString(),
-            responseVersion: 1
+        return res.status(501).json({
+            errorCode: "errors.fortify.mcp.operation_not_implemented",
+            errorMessage: `Operation ${operationName} is not implemented on this server.`,
+            messageVars: [operationName],
+            numericErrorCode: 0,
+            originatingService: "fortify-alpha",
+            intent: "prod"
         });
     });
 }

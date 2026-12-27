@@ -274,7 +274,15 @@ function model(name, schema) {
             if (updatedAt) this[updatedAt] = new Date();
             if (createdAt && this.isNew) this[createdAt] = new Date();
 
-            store(this.toObject());
+            // store() keeps the stored record, so the document has to take back the
+            // clone and the generated _id; before this every save() left the live
+            // document empty and the next save() wrote {} over the profile.
+            const stored = this.toObject();
+            for (const key of fields) {
+                if (stored[key] === undefined) delete this[key];
+                else this[key] = stored[key];
+            }
+            store(stored);
             this.isNew = false;
             return this;
         }
@@ -286,6 +294,10 @@ function model(name, schema) {
 
         markModified() {
             // Every save writes the whole record.
+        }
+
+        get _document() {
+            return this;
         }
 
         toObject() {
