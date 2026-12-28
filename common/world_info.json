@@ -2093,7 +2093,8 @@
           },
           "tileIndices": [
             61,
-            65
+            65,
+            52
           ],
           "regionThemeIcon": "None",
           "missionData": {
@@ -2116,8 +2117,8 @@
                 }
               }
             ],
-            "numMissionsAvailable": 2,
-            "numMissionsToChange": 2,
+            "numMissionsAvailable": 3,
+            "numMissionsToChange": 3,
             "missionChangeFrequency": 0.5
           },
           "requirements": {
