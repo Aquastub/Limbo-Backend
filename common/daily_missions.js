@@ -6,7 +6,7 @@ function dailyMissionReward(mission, theaterId) {
     const day = new Date().toISOString().slice(0, 10);
     const tile = Number.isInteger(mission.tileIndex) ? mission.tileIndex : mission.missionGuid;
     const seed = crypto.createHash("sha256").update(`${day}:${theaterId}:${tile}`).digest();
-    const tierMatch = String(mission.missionRewards?.tierGroupName || "").match(/T(\\d{2})$/i);
+    const tierMatch = String(mission.missionRewards?.tierGroupName || "").match(/T(\d{2})$/i);
     const tier = tierMatch ? tierMatch[1] : "01";
 
     if (seed.readUInt32BE(0) % 2 === 0) {
