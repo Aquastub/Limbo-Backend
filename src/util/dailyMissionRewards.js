@@ -40,9 +40,9 @@ const kCrystalTiers = {shadowshard:"05",sunbeam:"06"};
  // and Expert (T16-T20) difficulty rows.
 function missionRewardTier(mission) {
  const row = String(mission?.missionDifficultyInfo?.rowName || "");
- const match = row.match(/^(TheaterStart|TheaterNormal|TheaterHard|TheaterExpert)Zone([1-5])$/i);
+ const match = row.match(/^Theater_?(Start|Normal|Hard|Nightmare|Expert|Tutorial)_?Zone([1-5])$/i);
  if (!match) return null;
- const offsets = {theaterstart:0,theaternormal:5,theaterhard:10,theaterexpert:15};
+ const offsets = {theaterstart:0,theaternormal:5,theaterhard:10,theaternighmare:15,theaterexpert:15,theatertutorial:0};
  const tier = offsets[match[1].toLowerCase()] + Number(match[2]);
  return `t${String(tier).padStart(2,"0")}`;
 }
