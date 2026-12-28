@@ -778,6 +778,11 @@ const kMaxPlayers = 4;
 
 const sessions = new Map();
 
+// Replenishment progress is ephemeral and shared by every client on the same backend.
+const kReplenishmentTtlMs = 20 * 60 * 1000;
+const kReplenishmentPlayers = 4;
+const replenishmentRuns = new Map();
+
 const kLobbyLaunchedTtlMs = 180000;
 const lobbies = new Map();
 
@@ -855,6 +860,50 @@ module.exports = Object.assign((app, options = {}) => {
         });
     });
 
+
+    // Replenishment: each client reports cumulative pickup totals; max-per-account updates make retries idempotent.
+    app.post("/fortnite/api/game/v2/ot65/replenishment/start", (req, res) => {
+        if (!isLocal(req)) return res.status(403).json({ error: "local_only" });
+        const { hostAccountId } = req.body || {};
+        if (!kAccountId.test(hostAccountId || "")) return res.status(400).json({ error: "invalid_request" });
+        replenishmentRuns.set(hostAccountId, { players: new Map(), updatedAt: Date.now() });
+        res.json({ ok: true, goal: 150, durationSeconds: 900 });
+    });
+
+    app.post("/fortnite/api/game/v2/ot65/replenishment/report", (req, res) => {
+        if (!isLocal(req)) return res.status(403).json({ error: "local_only" });
+        const { hostAccountId, accountId, wood, stone, metal } = req.body || {};
+        if (!kAccountId.test(hostAccountId || "") || !kAccountId.test(accountId || "") ||
+            ![wood, stone, metal].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 1000000)) {
+            return res.status(400).json({ error: "invalid_request" });
+        }
+        const run = replenishmentRuns.get(hostAccountId);
+        if (!run || Date.now() - run.updatedAt > kReplenishmentTtlMs) {
+            replenishmentRuns.delete(hostAccountId);
+            return res.status(409).json({ error: "run_not_active" });
+        }
+        if (!run.players.has(accountId) && run.players.size >= kReplenishmentPlayers) {
+            return res.status(409).json({ error: "team_full" });
+        }
+        const previous = run.players.get(accountId) || { wood: 0, stone: 0, metal: 0 };
+        run.players.set(accountId, { wood: Math.max(previous.wood, wood), stone: Math.max(previous.stone, stone), metal: Math.max(previous.metal, metal) });
+        run.updatedAt = Date.now();
+        res.json({ ok: true });
+    });
+
+    app.get("/fortnite/api/game/v2/ot65/replenishment/state/:hostAccountId", (req, res) => {
+        if (!isLocal(req)) return res.status(403).json({ error: "local_only" });
+        const hostAccountId = req.params.hostAccountId || "";
+        if (!kAccountId.test(hostAccountId)) return res.status(400).json({ error: "invalid_request" });
+        const run = replenishmentRuns.get(hostAccountId);
+        if (!run || Date.now() - run.updatedAt > kReplenishmentTtlMs) {
+            replenishmentRuns.delete(hostAccountId);
+            return res.status(404).json({ error: "run_not_active" });
+        }
+        const totals = { wood: 0, stone: 0, metal: 0 };
+        for (const player of run.players.values()) { totals.wood += player.wood; totals.stone += player.stone; totals.metal += player.metal; }
+        res.json({ ...totals, total: Math.min(150, totals.wood + totals.stone + totals.metal), players: run.players.size });
+    });
 
     // Session announcement.
     app.post("/fortnite/api/game/v2/ot65/session", (req, res) => {
