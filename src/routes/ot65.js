@@ -864,8 +864,8 @@ module.exports = Object.assign((app, options = {}) => {
     // Replenishment: each client reports cumulative pickup totals; max-per-account updates make retries idempotent.
     app.post("/fortnite/api/game/v2/ot65/replenishment/start", (req, res) => {
         if (!isLocal(req)) return res.status(403).json({ error: "local_only" });
-        const { hostAccountId } = req.body || {};
-        if (!kAccountId.test(hostAccountId || "")) return res.status(400).json({ error: "invalid_request" });
+        const { hostAccountId, accountId } = req.body || {};
+        if (!kAccountId.test(hostAccountId || "") || accountId !== hostAccountId) return res.status(400).json({ error: "invalid_request" });
         replenishmentRuns.set(hostAccountId, { players: new Map(), updatedAt: Date.now() });
         res.json({ ok: true, goal: 150, durationSeconds: 900 });
     });
