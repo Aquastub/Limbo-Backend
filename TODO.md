@@ -27,4 +27,4 @@ Target branch: `port/fortress-full-feature-set`
 - [ ] Run the backend test suite and a full mission-completion smoke test before marking this work complete.
 
 ## Scope note
-This list tracks V-Bucks, mission-board visibility, map rotation, and backend reliability. It does not schedule weapon or trap schematic reward implementation.
+This list tracks V-Bucks, mission-board visibility, map rotation, and backend reliability.
