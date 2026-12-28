@@ -9,8 +9,11 @@ const pool = [
  ...getAllItems('Schematic').filter(i => /_t0[123]$/.test(i.templateId) && /FortWeapon(?:Melee|Ranged)ItemDefinition|FortTrapItemDefinition/.test(i.Properties?.Result?.ObjectName || '') && !/test|prototype|debug/.test(i.templateId)).sort((a,b)=>a.templateId.localeCompare(b.templateId)).map(i=>[i.templateId,1])
 ].filter(([id])=>getItem(id));
 // One base-resource/plan/worker bonus or one schematic, balanced by category rather than item count.
+function utcDay(date = new Date()) {
+ return date.toISOString().slice(0,10);
+}
 function dailyBonus(theaterId, missionGuid, date = new Date()) {
- const day = date.toISOString().slice(0,10);
+ const day = utcDay(date);
  const hash = crypto.createHash('sha256').update(`${day}:${theaterId}:${missionGuid}`).digest();
  const regular = pool.filter(([id])=>!id.startsWith('Schematic.'));
  const schematics = pool.filter(([id])=>id.startsWith('Schematic.'));
@@ -23,4 +26,4 @@ function displayedRewards(mission, theaterId, date = new Date()) {
  if (/TheOutpost_|Onboarding_/.test(mission.missionGenerator || '')) return base;
  return {...base, items:[...(base.items || []),dailyBonus(theaterId,mission.missionGuid,date)]};
 }
-module.exports={dailyBonus,displayedRewards};
+module.exports={dailyBonus,displayedRewards,utcDay};
