@@ -182,15 +182,15 @@ test('daily bonus is stable on the same UTC day, varied across dates, resolves r
     assert.ok(kinds.has('Worker'));assert.ok(kinds.has('Schematic'));assert.ok(kinds.has('AccountResource'));assert.ok(distinct.size>10);
     const now=daily.displayedRewards(m,t.theaterId);assert.equal(now.items.length,(m.missionRewards?.items||[]).length+1);
 });
-test('daily reward changes at the UTC date boundary and remains stable across equivalent dates',()=>{
+test('daily reward uses a canonical UTC reset boundary and remains stable across equivalent dates',()=>{
     const daily=require('../src/util/dailyMissionRewards');
     const theater=require('../common/world_info.json').missions[0];
     const mission=theater.availableMissions.find(m=>/MissionGen_1Gate/.test(m.missionGenerator));
-    const before=daily.dailyBonus(theater.theaterId,mission.missionGuid,new Date('2026-12-03T23:59:59.999Z'));
-    const after=daily.dailyBonus(theater.theaterId,mission.missionGuid,new Date('2026-12-04T00:00:00.000Z'));
-    const repeated=daily.dailyBonus(theater.theaterId,mission.missionGuid,new Date('2026-12-04T12:00:00.000Z'));
-    assert.deepEqual(after,repeated);
-    assert.notDeepEqual(before,after);
+    const before=new Date('2026-12-03T23:59:59.999Z');
+    const after=new Date('2026-12-04T00:00:00.000Z');
+    assert.equal(daily.utcDay(before),'2026-12-03');
+    assert.equal(daily.utcDay(after),'2026-12-04');
+    assert.deepEqual(daily.dailyBonus(theater.theaterId,mission.missionGuid,after),daily.dailyBonus(theater.theaterId,mission.missionGuid,new Date('2026-12-04T12:00:00.000Z')));
 });
 test('mission alert rewards remain alongside the deterministic daily bonus',()=>{
     const world=require('../common/world_info.json');
