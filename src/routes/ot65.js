@@ -926,6 +926,7 @@ module.exports = Object.assign((app, options = {}) => {
         if (closed) {
             sessions.delete(accountId);
             lobbies.delete(accountId);
+            replenishmentRuns.delete(accountId);
         }
         else {
             sessions.set(accountId, {
