@@ -26,6 +26,22 @@ function rollBronzePersonnel(random) {
  const bucket=groups.find(b=>(x-=b.weight)<0)||groups.at(-1);
  return bucket?pick(bucket.items,random):null;
 }
+const survivors=workers.filter(w=>!w.Properties?.bIsManager);
+function rollSurvivor(random,grade) {
+ if(grade==='bronze')return rollBronzePersonnel(random);
+ const weights=grade==='gold'?rarityWeights:upgradeWeights;
+ const groups=new Map();
+ for(const worker of survivors){
+  const rarity=workerRarity(worker);
+  if(!groups.has(rarity))groups.set(rarity,[]);
+  groups.get(rarity).push(worker);
+ }
+ const buckets=[...groups].map(([rarity,items])=>({items,weight:weights[rarity]??0.1}));
+ if(!buckets.length)return null;
+ let x=random()*buckets.reduce((sum,b)=>sum+b.weight,0);
+ const bucket=buckets.find(b=>(x-=b.weight)<0)||buckets.at(-1);
+ return pick(bucket.items,random);
+}
 const pick=(a,r)=>a.length?a[Math.min(a.length-1,Math.floor(r()*a.length))]:null;
 function rollSchematic(random=Math.random,packTemplate='',pool=schematics) {
  const weights=/^CardPack\.cardpack_bronze(?:_|$)/i.test(packTemplate)?upgradeWeights:rarityWeights;
@@ -73,6 +89,24 @@ function packRewards(template,random=Math.random){
   while(out.length<count){const worker=grade==='bronze'?rollBronzePersonnel(random):pick(workers,random);if(!worker)return null;out.push(grant(worker));}return out;
  }
  const pool=schematics.filter(s=>!kind||kind==='super'||kind==='weapons'&&s.def.prefix==='Weapon'||kind==='melee'&&s.def.Type==='FortWeaponMeleeItemDefinition'||kind==='ranged'&&s.def.Type==='FortWeaponRangedItemDefinition'||kind==='traps'&&s.def.prefix==='Trap');
+ // Standard llamas contain a mix of survivors and schematics. Specialized
+ // personnel/weapon/trap packs keep their focused reward pools.
+ if(!kind&&['bronze','silver','gold'].includes(grade)){
+  const out=[];
+  const schematicCount=grade==='bronze'?4:3;
+  const survivorCount=6-schematicCount;
+  for(let i=0;i<schematicCount;i++){
+   const item=rollSchematic(random,template,pool);
+   if(!item)return null;
+   out.push(grant(item));
+  }
+  for(let i=0;i<survivorCount;i++){
+   const item=rollSurvivor(random,grade);
+   if(!item)return null;
+   out.push(grant(item));
+  }
+  return out;
+ }
  const out=[];const count=grade==='rare'?5:6;
  if(grade==='rare'){
   const guaranteed=rollSchematic(random,template,pool.filter(s=>['Masterwork','Epic','Badass','Legendary'].includes(s.rarity)));
