@@ -9,6 +9,7 @@ const { getItem } = require("../util/gameData");
 const quests = require("../util/quests");
 const tutorial = require("../util/tutorial");
 const worldInfo = require("../../common/world_info.json");
+const { dailyMissionReward } = require("../../common/daily_missions");
 
 // The highest harvest-weapon tier a hero's kits know (Kit_HarvestWeapon_T01..T08 = tags Homebase.HarvestWeapon.Tier0..7).
 const kStartingHarvestTier = 0;
@@ -45,6 +46,7 @@ const kZoneCardPacks = {
     zcp_schematicxp: "zonecardpack_resources_schematicxp",
     zcp_heroxp: "zonecardpack_resources_personnelxp",
     zcp_personnelxp: "zonecardpack_resources_personnelxp",
+    zcp_personnel: "zonecardpack_personnel",
 };
 
 function profileItemOf(itemType) {
@@ -63,7 +65,7 @@ function missionRewards(theaterId, missionGuid) {
     const theater = (worldInfo.missions || []).find((m) => m.theaterId === theaterId);
     const mission = theater && (theater.availableMissions || []).find((m) => m.missionGuid === missionGuid);
     if (!mission) return null;
-    const items = [...(mission.missionRewards?.items || [])];
+    const items = [dailyMissionReward(mission, theaterId)];
     const alerts = (worldInfo.missionAlerts || []).find((a) => a.theaterId === theaterId);
     const alert = alerts && (alerts.availableMissionAlerts || []).find((a) => a.tileIndex === mission.tileIndex);
     if (alert) items.push(...(alert.missionAlertRewards?.items || []));
