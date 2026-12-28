@@ -1,81 +1,130 @@
 @echo off
 setlocal EnableExtensions
-title Limbo Backend - OT6.5
-cd /d "%~dp0"
+title Limbo Backend
+set "BACKEND=%~dp0"
+cd /d "%BACKEND%"
 
-echo ========================================
-echo        LIMBO BACKEND - OT6.5
-echo ========================================
-echo.
-
-where node >nul 2>nul
-if errorlevel 1 (
-    echo [ERROR] Node.js was not found.
-    echo Install Node.js 18 or newer from https://nodejs.org/
-    echo Then run this file again.
-    echo.
-    pause
-    exit /b 1
+rem Match Play Limbo's setup flow, without looking for or launching the game/client.
+set "ESC="
+ver | findstr /c:"Version 10." >nul && for /f %%e in ('echo prompt $E^| cmd') do set "ESC=%%e"
+set "C=" & set "G=" & set "Y=" & set "R="
+if defined ESC (
+  set "C=%ESC%[96m"
+  set "G=%ESC%[92m"
+  set "Y=%ESC%[93m"
+  set "R=%ESC%[0m"
 )
+call :banner
+call :node || goto end
 
 for /f "tokens=1" %%V in ('node -p "Number(process.versions.node.split('.')[0])"') do set "NODE_MAJOR=%%V"
 if not defined NODE_MAJOR (
-    echo [ERROR] Could not determine the Node.js version.
-    pause
-    exit /b 1
+  echo Could not determine the Node.js version.
+  goto end
 )
 if %NODE_MAJOR% LSS 18 (
-    echo [ERROR] Limbo Backend requires Node.js 18 or newer.
-    node --version
-    echo.
-    pause
-    exit /b 1
+  echo Limbo Backend needs Node.js 18 or newer. Found:
+  node --version
+  goto end
 )
 
-if not exist ".env" (
-    > ".env" echo PORT=3551
+if not exist "%BACKEND%index.js" (
+  echo No index.js found. Run this batch from the Limbo-Backend folder.
+  goto end
 )
 
-rem Ensure JWT_SECRET is present and non-empty. Use Node to edit .env directly;
-rem this avoids CMD quoting and FOR /F parsing issues.
-node -e "const fs=require('fs'),c=require('crypto');let s=fs.existsSync('.env')?fs.readFileSync('.env','utf8'):'';s=s.replace(/^JWT_SECRET=.*(?:\\r?\\n|$)/m,'');fs.writeFileSync('.env',s+(s&&!s.endsWith('\\n')?'\\r\\n':'')+'JWT_SECRET='+c.randomBytes(48).toString('hex')+'\\r\\n')"
+rem Avoid starting a second copy when the API is already listening.
+netstat -an | findstr /r /c:":3551 .*LISTENING" >nul && (
+  echo The backend is already listening on port 3551.
+  goto hosting
+)
+
+findstr /c:"""mongoose""" "%BACKEND%package.json" >nul && (
+  echo This backend requires the legacy MongoDB setup.
+  goto end
+)
+
+if not exist "%BACKEND%node_modules\dotenv-safe\package.json" (
+  echo Installing backend packages ^(first run only^)...
+  call npm install --no-audit --no-fund --loglevel=error
+  if errorlevel 1 (
+    echo Could not install backend packages.
+    goto end
+  )
+)
+if not exist "%BACKEND%node_modules\dotenv-safe\package.json" (
+  echo dotenv-safe is still missing after installation.
+  goto end
+)
+
+rem Create settings once, preserving existing values and never rotating a valid JWT secret.
+if not exist "%BACKEND%.env" type nul > "%BACKEND%.env"
+node -e "const fs=require('fs'),c=require('crypto'),p='.env';let a=fs.readFileSync(p,'utf8').split(/\r?\n/),j=false,port=false;a=a.map(x=>{if(x.startsWith('JWT_SECRET=')){if(!j){j=true;return 'JWT_SECRET='+(x.slice(11)||c.randomBytes(32).toString('hex'))}return x}if(x.startsWith('PORT=')){port=true;return x}return x});if(!j)a.push('JWT_SECRET='+c.randomBytes(32).toString('hex'));if(!port)a.push('PORT=3551');fs.writeFileSync(p,a.filter((x,i)=>i<a.length-1||x!=='').join('\r\n')+'\r\n')"
 if errorlevel 1 (
-    echo [ERROR] Could not write JWT_SECRET to .env.
-    pause
-    exit /b 1
+  echo Could not create or update .env.
+  goto end
 )
-findstr /R /C:"^JWT_SECRET=.." ".env" >nul
+findstr /R /C:"^JWT_SECRET=.." "%BACKEND%.env" >nul
 if errorlevel 1 (
-    echo [ERROR] JWT_SECRET is still missing or empty in .env.
-    pause
-    exit /b 1
+  echo JWT_SECRET is missing or empty in .env.
+  goto end
 )
-echo [OK] JWT_SECRET is configured. Keep .env private.
-if not exist "node_modules\express\package.json" (
-    echo.
-    echo [SETUP] Installing backend dependencies...
-    call npm install
-    if errorlevel 1 (
-        echo.
-        echo [ERROR] npm install failed. Check your internet connection and Node.js installation.
-        pause
-        exit /b 1
-    )
-)
+echo %G%Backend settings are ready.%R%
 
 echo.
-echo [START] Starting Limbo Backend...
-echo HTTP API: http://localhost:3551
+echo Starting Limbo Backend...
+start "Limbo Backend" cmd /k "cd /d "%BACKEND%" ^&^& node index.js"
+for /l %%i in (1,1,20) do (
+  netstat -an | findstr /r /c:":3551 .*LISTENING" >nul && goto hosting
+  timeout /t 1 /nobreak >nul
+)
+echo The backend did not start listening on port 3551.
+echo Check the Limbo Backend window for the error.
+goto end
+
+:hosting
+echo.
+echo %G%Limbo Backend is available on port 3551.%R%
+echo Local API: http://127.0.0.1:3551
 echo XMPP chat: port 5222
 echo.
-echo Keep this window open while playing.
-echo Press Ctrl+C to stop the backend.
-echo ========================================
+echo Other devices on your LAN or Radmin VPN can connect using one of these addresses:
+node -e "for(const [n,l] of Object.entries(require('os').networkInterfaces()))for(const a of l)if(a.family==='IPv4'&&!a.internal)console.log('  '+a.address+'  '+n)"
 echo.
+echo Keep the Limbo Backend window open while playing.
+echo You can close this launcher now; the backend runs in its own window.
+goto finish
 
-call npm start
-set "EXIT_CODE=%ERRORLEVEL%"
+:node
+where node >nul 2>&1 && exit /b 0
+if exist "%ProgramFiles%\nodejs\node.exe" goto nodepath
+where winget >nul 2>&1 || goto nodemissing
+echo Installing Node.js LTS ^(Windows may ask for permission^)...
+winget install -e --id OpenJS.NodeJS.LTS --source winget --silent --accept-package-agreements --accept-source-agreements
+if not exist "%ProgramFiles%\nodejs\node.exe" goto nodemissing
+:nodepath
+set "PATH=%ProgramFiles%\nodejs;%PATH%"
+exit /b 0
+:nodemissing
+echo Node.js is not installed and winget could not install it.
+echo Get Node.js LTS from https://nodejs.org and run this again.
+exit /b 1
+
+:banner
 echo.
-echo [STOP] Backend process ended with exit code %EXIT_CODE%.
+echo %C% _     _           _                 %R%
+echo %C%^| ^|   ^| ^|         ^| ^|                %R%
+echo %C%^| ^|   ^| ^| ___  ___^| ^|__   ___        %R%
+echo %C%^| ^|   ^| ^|/ _ \/ __^| '_ \ / _ \       %R%
+echo %C%^| ^|___^| ^|  __/ (__^| ^| ^| ^| (_) ^|      %R%
+echo %C% \_____/_^|\___^|\___^|_^| ^|_^|\___/       %R%
+echo.
+echo              %Y%OT6.5 BACKEND SERVER%R%
+echo.
+exit /b
+
+:end
+echo.
 pause
-exit /b %EXIT_CODE%
+:finish
+exit /b
