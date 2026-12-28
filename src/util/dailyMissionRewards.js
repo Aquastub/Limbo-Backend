@@ -56,7 +56,11 @@ function canonicalRewardItemType(itemType, rewardTier = null) {
   if (tier) {
    const base = name.slice(0,tier.index).toLowerCase();
    const pack = kZoneCardPacks[base];
-   if (pack) templateId = getItem(`CardPack.${pack}_${tier[1].toLowerCase()}`)?.templateId;
+   // The source snapshot's pack suffix is from a newer progression scale.
+   // For this client, the mission's difficulty row determines the actual OT6.5
+   // pack tier (e.g. TheaterStartZone1 -> T01), just like tierGroupName.
+   const clientTier = rewardTier || tier[1].toLowerCase();
+   if (pack) templateId = getItem(`CardPack.${pack}_${clientTier}`)?.templateId;
   }
   const ore = name.match(/^zcp_ore_(malachite|obsidian)_/i);
   if (!templateId && ore) templateId = getItem(`CardPack.zonecardpack_world_ore_t${kOreTiers[ore[1].toLowerCase()]}`)?.templateId;
