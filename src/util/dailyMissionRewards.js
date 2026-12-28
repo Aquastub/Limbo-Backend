@@ -21,9 +21,45 @@ function dailyBonus(theaterId, missionGuid, date = new Date()) {
  const [id, quantity] = group[hash.readUInt32LE(1)%group.length];
  return {itemType:id.replace('.',':'), quantity};
 }
+
+// Convert reward aliases from the later world-info dataset into item definitions
+// that exist in this OT6.5 client build. The mission board needs loadable item
+// definitions, not the newer zcp_* shorthand used by the reward grant mapping.
+const kZoneCardPacks = {
+ zcp_schematicxp: "zonecardpack_resources_schematicxp",
+ zcp_heroxp: "zonecardpack_resources_personnelxp",
+ zcp_personnelxp: "zonecardpack_resources_personnelxp",
+ zcp_reagent_c: "zonecardpack_resources_parts",
+ zcp_power: "zonecardpack_resources_power",
+ zcp_parts: "zonecardpack_resources_parts",
+};
+const kOreTiers = {malachite:"03",obsidian:"04"};
+const kCrystalTiers = {shadowshard:"05",sunbeam:"06"};
+function canonicalRewardItemType(itemType) {
+ const [type,name] = String(itemType || "").split(":");
+ if (!type || !name) return itemType;
+ let templateId = getItem(`${type}.${name}`)?.templateId;
+ if (!templateId && type === "CardPack") {
+  const tier = name.match(/_(t\\d+)(?:_|$)/i);
+  if (tier) {
+   const base = name.slice(0,tier.index).toLowerCase();
+   const pack = kZoneCardPacks[base];
+   if (pack) templateId = getItem(`CardPack.${pack}_${tier[1].toLowerCase()}`)?.templateId;
+  }
+  const ore = name.match(/^zcp_ore_(malachite|obsidian)_/i);
+  if (!templateId && ore) templateId = getItem(`CardPack.zonecardpack_world_ore_t${kOreTiers[ore[1].toLowerCase()]}`)?.templateId;
+  const crystal = name.match(/^zcp_crystal_(shadowshard|sunbeam)_/i);
+  if (!templateId && crystal) templateId = getItem(`CardPack.zonecardpack_world_crystal_t${kCrystalTiers[crystal[1].toLowerCase()]}`)?.templateId;
+  const outpost = name.match(/^zcp_heroxp_outpost_theater([34])$/i);
+  if (!templateId && outpost) templateId = getItem(`CardPack.zonecardpack_resources_personnelxp_t0${outpost[1]}`)?.templateId;
+ }
+ return templateId ? templateId.replace(".",":") : itemType;
+}
+
 function displayedRewards(mission, theaterId, date = new Date()) {
  const base = mission.missionRewards || {items:[]};
- if (/TheOutpost_|Onboarding_/.test(mission.missionGenerator || '')) return base;
- return {...base, items:[...(base.items || []),dailyBonus(theaterId,mission.missionGuid,date)]};
+ const items = (base.items || []).map(item => ({...item,itemType:canonicalRewardItemType(item.itemType)}));
+ if (/TheOutpost_|Onboarding_/.test(mission.missionGenerator || '')) return {...base,items};
+ return {...base, items:[...items,dailyBonus(theaterId,mission.missionGuid,date)]};
 }
-module.exports={dailyBonus,displayedRewards,utcDay};
+module.exports={dailyBonus,displayedRewards,utcDay,canonicalRewardItemType};
