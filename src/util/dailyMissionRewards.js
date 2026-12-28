@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 const {getItem, getAllItems} = require('./gameData');
 const pool = [
+ // MtxGiveaway is the OT6.5 V-Bucks currency definition (Loot/Currency/MtxGiveaway.json).
+ ['Currency.mtxgiveaway', 50],
  ['AccountResource.poweritemdata', 100], ['AccountResource.manufacturingpartsitemdata', 100],
  ['AccountResource.constructionplans_base', 1], ['AccountResource.constructionplans_advanced', 1],
  ['AccountResource.upgradeplans', 1], ['Worker.workerbasic_t01', 1],
