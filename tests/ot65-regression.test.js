@@ -182,6 +182,28 @@ test('daily bonus is stable on the same UTC day, varied across dates, resolves r
     assert.ok(kinds.has('Worker'));assert.ok(kinds.has('Schematic'));assert.ok(kinds.has('AccountResource'));assert.ok(distinct.size>10);
     const now=daily.displayedRewards(m,t.theaterId);assert.equal(now.items.length,(m.missionRewards?.items||[]).length+1);
 });
+test('daily reward changes at the UTC date boundary and remains stable across equivalent dates',()=>{
+    const daily=require('../src/util/dailyMissionRewards');
+    const theater=require('../common/world_info.json').missions[0];
+    const mission=theater.availableMissions.find(m=>/MissionGen_1Gate/.test(m.missionGenerator));
+    const before=daily.dailyBonus(theater.theaterId,mission.missionGuid,new Date('2026-12-03T23:59:59.999Z'));
+    const after=daily.dailyBonus(theater.theaterId,mission.missionGuid,new Date('2026-12-04T00:00:00.000Z'));
+    const repeated=daily.dailyBonus(theater.theaterId,mission.missionGuid,new Date('2026-12-04T12:00:00.000Z'));
+    assert.deepEqual(after,repeated);
+    assert.notDeepEqual(before,after);
+});
+test('mission alert rewards remain alongside the deterministic daily bonus',()=>{
+    const world=require('../common/world_info.json');
+    const theater=world.missions.find(t=>(world.missionAlerts||[]).some(a=>a.theaterId===t.theaterId&&a.availableMissionAlerts?.length));
+    const alerts=world.missionAlerts.find(a=>a.theaterId===theater.theaterId);
+    const alert=alerts.availableMissionAlerts.find(a=>theater.availableMissions.some(m=>m.tileIndex===a.tileIndex&&!/TheOutpost_|Onboarding_/.test(m.missionGenerator||'')));
+    assert.ok(alert,'fixture must contain a mission alert matching a regular mission tile');
+    const mission=theater.availableMissions.find(m=>m.tileIndex===alert.tileIndex);
+    const rewards=ot65.missionRewards(theater.theaterId,mission.missionGuid);
+    for(const reward of alert.missionAlertRewards.items) assert.ok(rewards.some(r=>r.itemType===reward.itemType&&r.quantity===reward.quantity),`mission alert reward missing: ${reward.itemType}`);
+    const bonus=require('../src/util/dailyMissionRewards').dailyBonus(theater.theaterId,mission.missionGuid);
+    assert.ok(rewards.some(r=>r.itemType===bonus.itemType&&r.quantity===bonus.quantity),'daily bonus must be included with mission-alert rewards');
+});
 test('daily V-Bucks currency definition resolves and mission preview matches the completion grant',async()=>{
     const daily=require('../src/util/dailyMissionRewards');
     const currency='Currency.mtxgiveaway';
