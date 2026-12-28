@@ -1616,6 +1616,44 @@
           "tileTags": {
             "gameplayTags": []
           }
+        },
+        {
+          "tileType": "Normal",
+          "zoneTheme": "/Game/World/ZoneThemes/ZT_TheForest/BP_ZT_TheForest.BP_ZT_TheForest_C",
+          "requirements": {
+            "commanderLevel": 0,
+            "personalPowerRating": 0,
+            "partyPowerRating": 0,
+            "activeQuestDefinition": "None",
+            "questDefinition": "None",
+            "objectiveStatHandle": {
+              "dataTable": "None",
+              "rowName": "None"
+            },
+            "itemDefinition": "None"
+          },
+          "linkedQuests": [],
+          "xCoordinate": 8,
+          "yCoordinate": 6,
+          "missionWeightOverrides": [
+            {
+              "weight": 1,
+              "missionGenerator": "/Game/World/MissionGens/MissionGen_DeliverTheGoods.MissionGen_DeliverTheGoods_C"
+            }
+          ],
+          "difficultyWeightOverrides": [
+            {
+              "weight": 1,
+              "difficultyInfo": {
+                "dataTable": "DataTable'/Game/Balance/DataTables/GameDifficultyGrowthBounds.GameDifficultyGrowthBounds'",
+                "rowName": "TheaterStartZone1"
+              }
+            }
+          ],
+          "canBeMissionAlert": false,
+          "tileTags": {
+            "gameplayTags": []
+          }
         }
       ],
       "regions": [
@@ -15422,6 +15460,20 @@
             "rowName": "TheaterStartZone1"
           },
           "tileIndex": 0,
+          "availableUntil": "9999-12-31T23:59:59.999Z"
+        },
+        {
+          "missionGuid": "A4C1E7D24F2B4A0A9C8E6D1F3B5A7C20",
+          "missionRewards": {
+            "tierGroupName": "Mission_Select_T07",
+            "items": []
+          },
+          "missionGenerator": "/Game/World/MissionGens/MissionGen_DeliverTheGoods.MissionGen_DeliverTheGoods_C",
+          "missionDifficultyInfo": {
+            "dataTable": "DataTable'/Game/Balance/DataTables/GameDifficultyGrowthBounds.GameDifficultyGrowthBounds'",
+            "rowName": "TheaterStartZone1"
+          },
+          "tileIndex": 52,
           "availableUntil": "9999-12-31T23:59:59.999Z"
         }
       ],
