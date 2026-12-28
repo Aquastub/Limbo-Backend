@@ -561,7 +561,7 @@ test('Update 56 independent death poll is read-only, preserves pending named dea
 test('Replenishment shares capped, idempotent Wood, Stone and Metal totals across teammates',async()=>{
     const host='a'.repeat(32), guest='b'.repeat(32);
     const start=response();
-    await routes['POST /fortnite/api/game/v2/ot65/replenishment/start']({body:{hostAccountId:host},socket:{remoteAddress:'127.0.0.1'}},start);
+    await routes['POST /fortnite/api/game/v2/ot65/replenishment/start']({body:{hostAccountId:host,accountId:host},socket:{remoteAddress:'127.0.0.1'}},start);
     assert.equal(start.code,200);
     const report=async(accountId,wood,stone,metal)=>{const res=response();await routes['POST /fortnite/api/game/v2/ot65/replenishment/report']({body:{hostAccountId:host,accountId,wood,stone,metal},socket:{remoteAddress:'127.0.0.1'}},res);return res;};
     assert.equal((await report(host,20,5,0)).code,200);
