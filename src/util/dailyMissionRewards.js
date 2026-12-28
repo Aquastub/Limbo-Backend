@@ -40,7 +40,7 @@ function canonicalRewardItemType(itemType) {
  if (!type || !name) return itemType;
  let templateId = getItem(`${type}.${name}`)?.templateId;
  if (!templateId && type === "CardPack") {
-  const tier = name.match(/_(t\\d+)(?:_|$)/i);
+  const tier = name.match(/_(t\d+)(?:_|$)/i);
   if (tier) {
    const base = name.slice(0,tier.index).toLowerCase();
    const pack = kZoneCardPacks[base];
