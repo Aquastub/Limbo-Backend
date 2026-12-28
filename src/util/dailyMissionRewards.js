@@ -35,7 +35,19 @@ const kZoneCardPacks = {
 };
 const kOreTiers = {malachite:"03",obsidian:"04"};
 const kCrystalTiers = {shadowshard:"05",sunbeam:"06"};
-function canonicalRewardItemType(itemType) {
+// Later world-info snapshots use reward tiers from a newer progression scale.
+ // OT6.5 uses Start (T01-T05), Normal (T06-T10), Hard (T11-T15),
+ // and Expert (T16-T20) difficulty rows.
+function missionRewardTier(mission) {
+ const row = String(mission?.missionDifficultyInfo?.rowName || "");
+ const match = row.match(/^(TheaterStart|TheaterNormal|TheaterHard|TheaterExpert)Zone([1-5])$/i);
+ if (!match) return null;
+ const offsets = {theaterstart:0,theaternormal:5,theaterhard:10,theaterexpert:15};
+ const tier = offsets[match[1].toLowerCase()] + Number(match[2]);
+ return `t${String(tier).padStart(2,"0")}`;
+}
+
+function canonicalRewardItemType(itemType, rewardTier = null) {
  const [type,name] = String(itemType || "").split(":");
  if (!type || !name) return itemType;
  let templateId = getItem(`${type}.${name}`)?.templateId;
@@ -58,8 +70,10 @@ function canonicalRewardItemType(itemType) {
 
 function displayedRewards(mission, theaterId, date = new Date()) {
  const base = mission.missionRewards || {items:[]};
- const items = (base.items || []).map(item => ({...item,itemType:canonicalRewardItemType(item.itemType)}));
- if (/TheOutpost_|Onboarding_/.test(mission.missionGenerator || '')) return {...base,items};
- return {...base, items:[...items,dailyBonus(theaterId,mission.missionGuid,date)]};
+ const tier = missionRewardTier(mission);
+ const items = (base.items || []).map(item => ({...item,itemType:canonicalRewardItemType(item.itemType,tier)}));
+ const tierGroupName = tier ? `Mission_Select_${tier.toUpperCase()}` : base.tierGroupName;
+ if (/TheOutpost_|Onboarding_/.test(mission.missionGenerator || '')) return {...base,tierGroupName,items};
+ return {...base,tierGroupName,items:[...items,dailyBonus(theaterId,mission.missionGuid,date)]};
 }
-module.exports={dailyBonus,displayedRewards,utcDay,canonicalRewardItemType};
+module.exports={dailyBonus,displayedRewards,utcDay,canonicalRewardItemType,missionRewardTier};
