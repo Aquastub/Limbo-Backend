@@ -71,12 +71,17 @@ module.exports = (app) => {
         const mission = theater.availableMissions.find((mission) => mission.missionGuid === theaterMissionId);
         if (!mission) return res.status(404).end();
 
+        const missionRewardItems = [dailyMissionReward(mission, theaterId)];
+        const alerts = (worldInfo.missionAlerts || []).find((entry) => entry.theaterId === theaterId);
+        const alert = alerts && (alerts.availableMissionAlerts || []).find((entry) => entry.tileIndex === mission.tileIndex);
+        if (alert) missionRewardItems.push(...(alert.missionAlertRewards?.items || []));
+
         const missionData = {
             worldId,
             theaterId,
             theaterMissionId,
             zoneThemeClass,
-            missionRewards: { tierGroupName: mission.missionRewards?.tierGroupName || "Mission_Select_T01", items: [dailyMissionReward(mission, theaterId)] },
+            missionRewards: { tierGroupName: mission.missionRewards?.tierGroupName || "Mission_Select_T01", items: missionRewardItems },
             missionGenerator: mission.missionGenerator,
             zoneDifficultyInfo: mission.missionDifficultyInfo,
             tileIndex: mission.tileIndex,
