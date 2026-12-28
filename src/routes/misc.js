@@ -35,11 +35,50 @@ const generatorPath = (name) => `/Game/World/MissionGens/MissionGen_${name}.Miss
     if (count) console.log(`[OT6.5] ${count} mission(s) served with a generator this client has: ${Object.entries(served).map(([k, n]) => `${k} x${n}`).join(", ")}`);
 }
 const {displayedRewards} = require('../util/dailyMissionRewards');
+const {getItem} = require('../util/gameData');
+
+// Resolve exactly what the OT6.5 client will be sent. Card-pack identifiers
+// must resolve to definitions in this build or the native Rewards panel may
+// silently render an empty list.
+function inspectMissionRewards(rewards) {
+    return (rewards?.items || []).map((reward) => {
+        const templateId = String(reward.itemType || '').replace(':', '.');
+        const definition = getItem(templateId);
+        return {
+            itemType: reward.itemType,
+            quantity: reward.quantity,
+            resolved: !!definition,
+            templateId: definition?.templateId || null,
+            definitionType: definition?.Type || null
+        };
+    });
+}
 require('../util/regionAccess').applyRequirements(worldInfo);
 module.exports = (app) => {
     app.get('/fortnite/api/game/v2/world/info', (req, res) => {
         res.writeHead(200, { "Content-Type": "application/json" });
         const shown = {...worldInfo,missions:worldInfo.missions.map(t=>({...t,availableMissions:t.availableMissions.map(m=>({...m,missionRewards:displayedRewards(m,t.theaterId)}))}))};
+        const missionRows = shown.missions.flatMap(t => t.availableMissions.map(m => ({
+            theaterId: t.theaterId,
+            missionGuid: m.missionGuid,
+            missionGenerator: m.missionGenerator,
+            sourceMissionGenerator: m.sourceMissionGenerator || null,
+            difficultyRow: m.missionDifficultyInfo?.rowName || null,
+            tierGroupName: m.missionRewards?.tierGroupName || null,
+            rewards: inspectMissionRewards(m.missionRewards)
+        })));
+        const unresolved = missionRows.flatMap(m => m.rewards.filter(r => !r.resolved).map(r => ({
+            theaterId: m.theaterId, missionGuid: m.missionGuid,
+            missionGenerator: m.missionGenerator, tierGroupName: m.tierGroupName,
+            itemType: r.itemType, quantity: r.quantity
+        })));
+        console.log('[OT6.5] world/info reward audit:', {
+            missions: missionRows.length,
+            rewardEntries: missionRows.reduce((n, m) => n + m.rewards.length, 0),
+            unresolvedDefinitions: unresolved.length,
+            unresolvedSample: unresolved.slice(0, 20),
+            deliverTheGoods: missionRows.filter(m => /DeliverTheGoods/i.test((m.sourceMissionGenerator || '') + ' ' + m.missionGenerator))
+        });
         res.write(JSON.stringify(shown));
         res.end();
     });
@@ -76,7 +115,15 @@ module.exports = (app) => {
             zoneModifiers: []
         };
 
-        console.log('[OT6.5] world/validate accepted:', { ...trace, missionGenerator: mission.missionGenerator, tileIndex: mission.tileIndex });
+        console.log('[OT6.5] world/validate accepted:', {
+            ...trace,
+            missionGenerator: mission.missionGenerator,
+            sourceMissionGenerator: mission.sourceMissionGenerator || null,
+            tileIndex: mission.tileIndex,
+            difficultyRow: mission.missionDifficultyInfo?.rowName || null,
+            tierGroupName: missionData.missionRewards?.tierGroupName || null,
+            rewards: inspectMissionRewards(missionData.missionRewards)
+        });
         res.json(missionData);
     });
 
