@@ -14,7 +14,7 @@ const starter = require("../util/starter");
 const tutorial = require("../util/tutorial");
 const {completedLevel,syncCompletedOutposts,syncStructureQuests,activeDefense,amplifierInstall,recordAmplifier} = require("../util/outposts");
 const worldInfo = require("../../common/world_info.json");
-const {displayedRewards, canonicalRewardItemType} = require("../util/dailyMissionRewards");
+const {displayedRewards, canonicalRewardItemType, missionRewardTier} = require("../util/dailyMissionRewards");
 const regionAccess = require("../util/regionAccess");
 const {victoryBadge}=require("../util/missionBadges");
 
@@ -576,7 +576,11 @@ function missionRewards(theaterId, missionGuid) {
             .find((a) => a.tileIndex === mission.tileIndex);
 
     if (alert) {
-        items.push(...(alert.missionAlertRewards?.items || []));
+        const rewardTier = missionRewardTier(mission);
+        items.push(...(alert.missionAlertRewards?.items || []).map((reward) => ({
+            ...reward,
+            itemType: canonicalRewardItemType(reward.itemType, rewardTier),
+        })));
     }
 
     return items;
