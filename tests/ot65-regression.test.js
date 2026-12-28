@@ -615,6 +615,7 @@ test('mission-board reward aliases resolve to item definitions shipped with OT6.
         const [type,name]=reward.itemType.split(':');
         assert.ok(getItem(`${type}.${name}`),`mission board item must resolve in OT6.5: ${reward.itemType}`);
     }
-    assert.ok(shown.items.some(r=>r.itemType==='CardPack:zonecardpack_resources_personnelxp_t07'));
-    assert.ok(shown.items.some(r=>r.itemType==='CardPack:zonecardpack_resources_schematicxp_t07'));
+    assert.equal(shown.tierGroupName,'Mission_Select_T01');
+    assert.ok(shown.items.some(r=>r.itemType==='CardPack:zonecardpack_resources_personnelxp_t01'));
+    assert.ok(shown.items.some(r=>r.itemType==='CardPack:zonecardpack_resources_schematicxp_t01'));
 });
