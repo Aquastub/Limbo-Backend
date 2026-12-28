@@ -14,7 +14,7 @@ const starter = require("../util/starter");
 const tutorial = require("../util/tutorial");
 const {completedLevel,syncCompletedOutposts,syncStructureQuests,activeDefense,amplifierInstall,recordAmplifier} = require("../util/outposts");
 const worldInfo = require("../../common/world_info.json");
-const {displayedRewards} = require("../util/dailyMissionRewards");
+const {displayedRewards, canonicalRewardItemType} = require("../util/dailyMissionRewards");
 const regionAccess = require("../util/regionAccess");
 const {victoryBadge}=require("../util/missionBadges");
 
@@ -509,13 +509,9 @@ const kOreTiers = {
 };
 
 const kCrystalTiers = {
-    shadowshard: "05",
-    sunbeam: "06",
-};
-
-
-function profileItemOf(itemType) {
-    const [type, name] = String(itemType || "").split(":");
+    shadowshard: "05",function profileItemOf(itemType) {
+    const normalized = canonicalRewardItemType(itemType, null);
+    const [type, name] = String(normalized || itemType || "").split(":");
 
     if (!type || !name) return null;
 
