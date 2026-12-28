@@ -36,30 +36,21 @@ if not exist ".env" (
     > ".env" echo PORT=3551
 )
 
-rem dotenv-safe rejects an empty JWT_SECRET. Repair missing/blank values automatically.
+rem Ensure JWT_SECRET is present and non-empty. Use Node to edit .env directly;
+rem this avoids CMD quoting and FOR /F parsing issues.
+node -e "const fs=require('fs'),c=require('crypto');let s=fs.existsSync('.env')?fs.readFileSync('.env','utf8'):'';s=s.replace(/^JWT_SECRET=.*(?:\\r?\\n|$)/m,'');fs.writeFileSync('.env',s+(s&&!s.endsWith('\\n')?'\\r\\n':'')+'JWT_SECRET='+c.randomBytes(48).toString('hex')+'\\r\\n')"
+if errorlevel 1 (
+    echo [ERROR] Could not write JWT_SECRET to .env.
+    pause
+    exit /b 1
+)
 findstr /R /C:"^JWT_SECRET=.." ".env" >nul
 if errorlevel 1 (
-    echo [SETUP] Creating a secure JWT_SECRET in .env...
-    for /f "usebackq delims=" %%S in (`node -p "require('crypto').randomBytes(48).toString('hex')"`) do set "JWT_SECRET=%%S"
-    if not defined JWT_SECRET (
-        echo [ERROR] Could not generate JWT_SECRET.
-        pause
-        exit /b 1
-    )
-    findstr /V /B "JWT_SECRET=" ".env" > ".env.tmp"
-    if errorlevel 1 type nul > ".env.tmp"
-    >> ".env.tmp" echo JWT_SECRET=%JWT_SECRET%
-    move /Y ".env.tmp" ".env" >nul
-    if errorlevel 1 (
-        echo [ERROR] Could not update .env.
-        pause
-        exit /b 1
-    )
-    echo [OK] JWT_SECRET is configured. Keep .env private.
-) else (
-    echo [OK] Existing JWT_SECRET found.
+    echo [ERROR] JWT_SECRET is still missing or empty in .env.
+    pause
+    exit /b 1
 )
-
+echo [OK] JWT_SECRET is configured. Keep .env private.
 if not exist "node_modules\express\package.json" (
     echo.
     echo [SETUP] Installing backend dependencies...
