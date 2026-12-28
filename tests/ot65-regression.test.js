@@ -603,3 +603,18 @@ test('Resupply has no quota or shared pickup-progress backend endpoints',()=>{
     assert.equal(routes['POST /fortnite/api/game/v2/ot65/replenishment/report'],undefined);
     assert.equal(routes['GET /fortnite/api/game/v2/ot65/replenishment/state/:hostAccountId'],undefined);
 });
+
+test('mission-board reward aliases resolve to item definitions shipped with OT6.5',()=>{
+    const daily=require('../src/util/dailyMissionRewards');
+    const world=require('../common/world_info.json');
+    const theater=world.missions.find(t=>t.theaterId==='33A2311D4AE64B361CCE27BC9F313C8B');
+    const mission=theater.availableMissions.find(m=>/MissionGen_RetrieveTheData/.test(m.missionGenerator||''));
+    assert.ok(mission,'Stonewood Retrieve the Data fixture must exist');
+    const shown=daily.displayedRewards(mission,theater.theaterId);
+    for(const reward of shown.items){
+        const [type,name]=reward.itemType.split(':');
+        assert.ok(getItem(`${type}.${name}`),`mission board item must resolve in OT6.5: ${reward.itemType}`);
+    }
+    assert.ok(shown.items.some(r=>r.itemType==='CardPack:zonecardpack_resources_personnelxp_t07'));
+    assert.ok(shown.items.some(r=>r.itemType==='CardPack:zonecardpack_resources_schematicxp_t07'));
+});
