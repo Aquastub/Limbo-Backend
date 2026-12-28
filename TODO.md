@@ -4,7 +4,7 @@ Target branch: `port/fortress-full-feature-set`
 
 ## Daily mission rewards
 - [ ] Verify the OT6.5 V-Bucks currency template and profile representation from the game's own data.
-- [ ] Add V-Bucks to the daily mission reward pool after the identifier is verified.
+- [ ] Add V-Bucks (and schematics) to the daily mission reward pool after the identifier is verified.
 - [ ] Keep the reward shown on the mission tile identical to the reward granted after mission completion.
 - [ ] Preserve the existing per-day, per-theater, per-mission deterministic selection.
 - [ ] Confirm the daily reset boundary and make it consistent between reward display and mission completion.
