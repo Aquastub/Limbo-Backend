@@ -48,7 +48,16 @@ for (const theater of worldInfo.theaters || []) {
 module.exports = (app) => {
     app.get('/fortnite/api/game/v2/world/info', (req, res) => {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.write(JSON.stringify(worldInfo));
+        const dailyWorldInfo = JSON.parse(JSON.stringify(worldInfo));
+        for (const theater of dailyWorldInfo.missions || []) {
+            for (const mission of theater.availableMissions || []) {
+                mission.missionRewards = {
+                    tierGroupName: mission.missionRewards?.tierGroupName || "Mission_Select_T01",
+                    items: [dailyMissionReward(mission, theater.theaterId)],
+                };
+            }
+        }
+        res.write(JSON.stringify(dailyWorldInfo));
         res.end();
     });
 
@@ -67,7 +76,7 @@ module.exports = (app) => {
             theaterId,
             theaterMissionId,
             zoneThemeClass,
-            missionRewards: mission.missionRewards,
+            missionRewards: { tierGroupName: mission.missionRewards?.tierGroupName || "Mission_Select_T01", items: [dailyMissionReward(mission, theaterId)] },
             missionGenerator: mission.missionGenerator,
             zoneDifficultyInfo: mission.missionDifficultyInfo,
             tileIndex: mission.tileIndex,
