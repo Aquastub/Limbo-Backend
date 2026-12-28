@@ -558,16 +558,8 @@ test('Update 56 independent death poll is read-only, preserves pending named dea
     assert.equal((await route('POST','fallen-ack/:accountId',p,{id:'dead-1'})).code,409);
 });
 
-test('Replenishment shares capped, idempotent Wood, Stone and Metal totals across teammates',async()=>{
-    const host='a'.repeat(32), guest='b'.repeat(32);
-    const start=response();
-    await routes['POST /fortnite/api/game/v2/ot65/replenishment/start']({body:{hostAccountId:host,accountId:host},socket:{remoteAddress:'127.0.0.1'}},start);
-    assert.equal(start.code,200);
-    const report=async(accountId,wood,stone,metal)=>{const res=response();await routes['POST /fortnite/api/game/v2/ot65/replenishment/report']({body:{hostAccountId:host,accountId,wood,stone,metal},socket:{remoteAddress:'127.0.0.1'}},res);return res;};
-    assert.equal((await report(host,20,5,0)).code,200);
-    assert.equal((await report(guest,0,30,10)).code,200);
-    assert.equal((await report(guest,0,10,0)).code,200);
-    const state=response();
-    await routes['GET /fortnite/api/game/v2/ot65/replenishment/state/:hostAccountId']({params:{hostAccountId:host},socket:{remoteAddress:'127.0.0.1'}},state);
-    assert.deepEqual(state.body,{wood:20,stone:35,metal:10,total:65,players:2});
+test('Resupply has no quota or shared pickup-progress backend endpoints',()=>{
+    assert.equal(routes['POST /fortnite/api/game/v2/ot65/replenishment/start'],undefined);
+    assert.equal(routes['POST /fortnite/api/game/v2/ot65/replenishment/report'],undefined);
+    assert.equal(routes['GET /fortnite/api/game/v2/ot65/replenishment/state/:hostAccountId'],undefined);
 });
