@@ -182,6 +182,23 @@ test('daily bonus is stable on the same UTC day, varied across dates, resolves r
     assert.ok(kinds.has('Worker'));assert.ok(kinds.has('Schematic'));assert.ok(kinds.has('AccountResource'));assert.ok(distinct.size>10);
     const now=daily.displayedRewards(m,t.theaterId);assert.equal(now.items.length,(m.missionRewards?.items||[]).length+1);
 });
+test('daily V-Bucks bonus uses the verified MtxGiveaway profile currency and grants the previewed amount',async()=>{
+    const daily=require('../src/util/dailyMissionRewards');
+    const currency='Currency.mtxgiveaway';
+    assert.ok(getItem(currency),'V-Bucks currency definition must exist in OT6.5 game data');
+    assert.equal(ot65.profileItemOf('Currency:mtxgiveaway'),currency);
+    const theater=require('../common/world_info.json').missions[0];
+    const mission=theater.availableMissions.find(m=>/MissionGen_1Gate/.test(m.missionGenerator));
+    const preview=daily.displayedRewards(mission,theater.theaterId,new Date('2026-12-03T12:00:00Z'));
+    const bonus=preview.items.at(-1);
+    assert.equal(bonus.itemType,'Currency:mtxgiveaway');
+    assert.equal(bonus.quantity,50);
+    const p=profile();
+    const result=await route('POST','mission/end',p,{accountId,theaterId:theater.theaterId,missionGuid:mission.missionGuid,victory:true});
+    assert.equal(result.code,200);
+    assert.ok(result.body.granted.some(x=>x.templateId===currency&&x.quantity===50));
+    assert.equal(new Wrapper(p).getQuantity(currency),50);
+});
 test('region access requires completed predecessor defense chains',async()=>{
     const a=require('../src/util/regionAccess'); const p=profile();const world=require('../common/world_info.json');
     assert.equal(a.maxRegion(p),1);assert.equal((await route('POST','lobby/play',p,{accountId,theaterId:world.theaters[3].uniqueId})).code,403);
