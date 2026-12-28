@@ -29,7 +29,7 @@ if %NODE_MAJOR% LSS 18 (
 
 if not exist ".env" (
     echo [SETUP] Creating .env with a secure local JWT secret...
-    for /f %%S in ('node -p "require('crypto').randomBytes(48).toString('hex')"') do set "JWT_SECRET=%%S"
+    for /f %%S in ('node -p "require(String.fromCharCode(99,114,121,112,116,111)).randomBytes(48).toString('hex')"') do set "JWT_SECRET=%%S"
     if not defined JWT_SECRET (
         echo [ERROR] Could not generate JWT_SECRET.
         pause
