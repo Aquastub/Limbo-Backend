@@ -7,6 +7,7 @@ const {
     displayedRewards,
     missionRewardTier,
 } = require("../src/util/dailyMissionRewards");
+const { profileItemOf } = require("../src/routes/ot65");
 
 test("mission reward tiers cover OT6.5 world-info difficulty row names", () => {
     const cases = [
@@ -74,4 +75,24 @@ test("Outpost previews do not receive the daily mission bonus", () => {
     const rewards = displayedRewards(mission, theater.theaterId, new Date("2026-12-28T12:00:00.000Z"));
 
     assert.equal(rewards.items.length, baseCount);
+});
+
+test("mission completion grants the same normalized tier shown in the preview", () => {
+    const theater = worldInfo.missions.find((entry) =>
+        entry.availableMissions.some((mission) =>
+            /MissionGen_DeliverTheGoods/.test(mission.missionGenerator || "") &&
+            mission.missionDifficultyInfo?.rowName === "TheaterStartZone1" &&
+            (mission.missionRewards?.items || []).length > 0
+        )
+    );
+    const mission = theater.availableMissions.find((entry) =>
+        /MissionGen_DeliverTheGoods/.test(entry.missionGenerator || "") &&
+        entry.missionDifficultyInfo?.rowName === "TheaterStartZone1" &&
+        (entry.missionRewards?.items || []).length > 0
+    );
+    const rewards = displayedRewards(mission, theater.theaterId, new Date("2026-12-28T12:00:00.000Z"));
+    const first = rewards.items[0];
+    const templateId = profileItemOf(first.itemType);
+
+    assert.equal(templateId, "CardPack.zonecardpack_resources_personnelxp_t01");
 });
