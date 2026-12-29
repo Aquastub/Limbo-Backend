@@ -316,12 +316,21 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             foreach($grants as $grant) if(!is_array($grant)||!is_string($grant['templateId']??null)||!starter_has($grant['templateId'])||(int)($grant['quantity']??0)<1) {
                 $pdo->rollBack(); json_response(['error'=>'unsupported_offer_grant'],400);
             }
-            if($total>0&&!mcp_charge($profile,[
-                ['template'=>'Currency.mtxcomplimentary','quantity'=>$total],
-                ['template'=>'Currency.mtxpurchasebonus','quantity'=>$total],
-                ['template'=>'Currency.mtxpurchased','quantity'=>$total],
-                ['template'=>'Currency.mtxgiveaway','quantity'=>$total]
-            ],$changes)) { $pdo->rollBack(); json_response(['error'=>'not_enough_currency'],400); }
+            if($total>0) {
+                $currencyIds=['Currency.mtxcomplimentary','Currency.mtxpurchasebonus','Currency.mtxpurchased','Currency.mtxgiveaway'];
+                $available=0;
+                foreach($profile['items'] as $owned) if(in_array(strtolower((string)($owned['templateId']??'')),array_map('strtolower',$currencyIds),true)) $available+=(int)($owned['quantity']??0);
+                if($available<$total) { $pdo->rollBack(); json_response(['error'=>'not_enough_currency'],400); }
+                $remaining=$total;
+                foreach($currencyIds as $currencyId) foreach(array_keys($profile['items']) as $ownedId) {
+                    if($remaining<=0) break 2;
+                    if(strcasecmp((string)($profile['items'][$ownedId]['templateId']??''),$currencyId)!==0) continue;
+                    $have=(int)($profile['items'][$ownedId]['quantity']??0);
+                    $take=min($have,$remaining); $left=$have-$take; $remaining-=$take;
+                    if($left===0) { unset($profile['items'][$ownedId]); $changes[]=['changeType'=>'itemRemoved','itemId'=>$ownedId]; }
+                    else { $profile['items'][$ownedId]['quantity']=$left; $changes[]=['changeType'=>'itemQuantityChanged','itemId'=>$ownedId,'quantity'=>$left]; }
+                }
+            }
             foreach($grants as $grant) mcp_add_quantity($profile,$grant['templateId'],(int)$grant['quantity']*$quantity,$changes);
         } elseif($operation==='SetModeLoadout'||$operation==='SetHeroModeLoadout') {
             $readField=static function(mixed $value,string $name): mixed {
