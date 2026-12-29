@@ -289,7 +289,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             }
         } elseif($operation==='SetGameplayStats') {
             $gameplayStats=$body['gameplayStats']??null;
-            if(!is_array($gameplayStats)||$gameplayStats===[]) { $pdo->rollBack(); json_response(['error'=>'missing_gameplay_stats'],400); }
+            if(!is_array($gameplayStats)) { $pdo->rollBack(); json_response(['error'=>'missing_gameplay_stats'],400); }
             mcp_stat_change($profile,'gameplay_stats',$gameplayStats,$changes);
         } elseif($operation==='SetModeLoadout'||$operation==='SetHeroModeLoadout') {
             $readField=static function(mixed $value,string $name): mixed {
