@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/src/bootstrap.php';
+require_once __DIR__ . '/src/profiles.php';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $body = request_json();
@@ -32,7 +33,8 @@ if ($method === 'POST' && $path === '/account/api/oauth/token') {
             $q->execute([$accountId,$username,password_hash($password,PASSWORD_BCRYPT)]);
         } catch (PDOException $e) { json_response(['error'=>'account_creation_failed'],409); }
         $user=['account_id'=>$accountId,'username'=>$username,'password_hash'=>password_hash($password,PASSWORD_BCRYPT),'is_dedicated'=>0];
-        // Starter profile seeding is intentionally handled by the next port milestone.
+        profile_create($pdo,$accountId,'profile0');
+        profile_create($pdo,$accountId,'theater0');
     } elseif (!password_verify($password,$user['password_hash'])) json_response(['error'=>'invalid_auth'],401);
     $accountId=$user['account_id'];
     delete_owner_tokens($pdo,'access',$accountId); delete_owner_tokens($pdo,'refresh',$accountId);
@@ -61,4 +63,5 @@ if ($method === 'GET' && $path === '/account/api/oauth/verify') {
 if ($method === 'DELETE' && ($path === '/account/api/oauth/sessions/kill' || preg_match('#^/account/api/oauth/sessions/kill/.+$#',$path))) { http_response_code(204); exit; }
 if ($method === 'GET' && preg_match('#^/account/api/accounts/([a-f0-9]{32})/metadata$#i',$path)) json_response(['authorizedClientIDs'=>'34a02cf8f4414e29b15921876da36f9a:daafbccc737745039dffe53d94fc76cf','FGOnboarded'=>true]);
 if ($method === 'GET' && preg_match('#^/account/api/accounts/([a-f0-9]{32})/externalAuths$#i',$path)) json_response([]);
+require __DIR__ . '/src/profile_routes.php';
 json_response(['error'=>'Not Found','port_status'=>'endpoint_not_ported'],404);
