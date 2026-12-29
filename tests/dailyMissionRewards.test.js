@@ -96,3 +96,96 @@ test("mission completion grants the same normalized tier shown in the preview", 
 
     assert.equal(templateId, "CardPack.zonecardpack_resources_personnelxp_t01");
 });
+
+
+const {
+    dailyMapStyleForMission,
+    rotateDailyMapStyles,
+} = require("../src/util/dailyMapRotation");
+
+test("standard mission map styles rotate once per UTC day without changing mission data", () => {
+    const missionTheater = worldInfo.missions.find((entry) =>
+        entry.availableMissions.some((mission) => {
+            const theater = worldInfo.theaters.find((item) => item.uniqueId === entry.theaterId);
+            return theater?.tiles?.[mission.tileIndex]?.tileType === "Normal";
+        })
+    );
+    assert.ok(missionTheater, "expected a standard mission theater");
+
+    const theater = worldInfo.theaters.find((entry) => entry.uniqueId === missionTheater.theaterId);
+    const mission = missionTheater.availableMissions.find((entry) =>
+        theater.tiles?.[entry.tileIndex]?.tileType === "Normal"
+    );
+    const originalMission = JSON.stringify(mission);
+    const firstDay = new Date("2026-12-29T00:00:00.000Z");
+    const secondDay = new Date("2026-12-30T00:00:00.000Z");
+
+    const firstStyle = dailyMapStyleForMission(theater, mission, firstDay);
+    const secondStyle = dailyMapStyleForMission(theater, mission, secondDay);
+
+    assert.ok(firstStyle, "expected a daily style for a standard mission tile");
+    assert.notEqual(secondStyle, firstStyle, "the style must advance on the next UTC day");
+
+    const rotated = rotateDailyMapStyles(worldInfo, firstDay);
+    const rotatedTheater = rotated.theaters.find((entry) => entry.uniqueId === theater.uniqueId);
+
+    assert.equal(rotatedTheater.tiles[mission.tileIndex].zoneTheme, firstStyle);
+    assert.equal(JSON.stringify(mission), originalMission, "source mission data must not be mutated");
+    assert.equal(mission.missionGuid, rotated.missions.find((entry) =>
+        entry.theaterId === missionTheater.theaterId
+    ).availableMissions.find((entry) => entry.missionGuid === mission.missionGuid).missionGuid);
+    assert.equal(
+        mission.missionGenerator,
+        rotated.missions.find((entry) => entry.theaterId === missionTheater.theaterId)
+            .availableMissions.find((entry) => entry.missionGuid === mission.missionGuid).missionGenerator
+    );
+});
+
+test("daily mission map rotation cycles through only authored standard themes", () => {
+    const missionTheater = worldInfo.missions.find((entry) =>
+        entry.availableMissions.some((mission) => {
+            const theater = worldInfo.theaters.find((item) => item.uniqueId === entry.theaterId);
+            return theater?.tiles?.[mission.tileIndex]?.tileType === "Normal";
+        })
+    );
+    const theater = worldInfo.theaters.find((entry) => entry.uniqueId === missionTheater.theaterId);
+    const mission = missionTheater.availableMissions.find((entry) =>
+        theater.tiles?.[entry.tileIndex]?.tileType === "Normal"
+    );
+    const styles = Array.from({ length: 5 }, (_, day) =>
+        dailyMapStyleForMission(
+            theater,
+            mission,
+            new Date(Date.UTC(2026, 11, 29 + day))
+        )
+    );
+
+    assert.equal(new Set(styles).size, 5);
+    for (const style of styles) {
+        assert.ok(
+            theater.tiles.some((tile) => tile.tileType === "Normal" && tile.zoneTheme === style),
+            `rotation selected a theme not authored for this theater: ${style}`
+        );
+    }
+});
+
+test("special mission tiles keep their authored map style", () => {
+    const missionTheater = worldInfo.missions.find((entry) =>
+        entry.availableMissions.some((mission) =>
+            /MissionGen_TheOutpost_/.test(mission.missionGenerator || "")
+        )
+    );
+    assert.ok(missionTheater, "expected an Outpost mission");
+
+    const theater = worldInfo.theaters.find((entry) => entry.uniqueId === missionTheater.theaterId);
+    const mission = missionTheater.availableMissions.find((entry) =>
+        /MissionGen_TheOutpost_/.test(entry.missionGenerator || "")
+    );
+    const originalStyle = theater.tiles[mission.tileIndex].zoneTheme;
+
+    assert.equal(dailyMapStyleForMission(theater, mission, new Date("2026-12-29T12:00:00.000Z")), null);
+
+    const rotated = rotateDailyMapStyles(worldInfo, new Date("2026-12-29T12:00:00.000Z"));
+    const rotatedTheater = rotated.theaters.find((entry) => entry.uniqueId === theater.uniqueId);
+    assert.equal(rotatedTheater.tiles[mission.tileIndex].zoneTheme, originalStyle);
+});
