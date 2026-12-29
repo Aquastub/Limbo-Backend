@@ -116,7 +116,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
     if(strtolower($m[1])!==strtolower($user['account_id'])) json_response(['error'=>'no_access'],403);
     $profileId=(string)($_GET['profileId']??''); if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
     $operation=$m[2];
-    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero','AssignWorkerToBuilding','CreateBuilding','UpgradeBuilding','UpgradeWorker'];
+    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero','AssignWorkerToBuilding','CreateBuilding','UpgradeBuilding','UpgradeWorker','CreateHero','DeleteHero','SetHeroAbilities'];
     if(!in_array($operation,$allowed,true)) json_response(['errorCode'=>'errors.fortify.mcp.operation_not_implemented','errorMessage'=>"Operation {$operation} is not implemented on this server.",'messageVars'=>[$operation],'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],501);
     $pdo->beginTransaction();
     try {
@@ -232,6 +232,32 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             if($row===''||$cost===null||$cost<=0) { $pdo->rollBack(); json_response(['error'=>'missing_xp_cost'],400); }
             if(!mcp_charge($profile,[['template'=>'AccountResource.personnelxp','quantity'=>$cost]],$changes)) { $pdo->rollBack(); json_response(['error'=>'insufficient_personnel_xp'],400); }
             mcp_item_change($profile,$id,'level',$level+1,$changes);
+        } elseif($operation==='CreateHero') {
+            $heroName=$body['heroName']??null; $gender=$body['gender']??null; $template=$body['heroTemplateId']??null;
+            if(!is_string($heroName)||$heroName===''||$gender===null||!is_string($template)||$template==='') { $pdo->rollBack(); json_response(['error'=>'missing_parameters'],400); }
+            if(!str_starts_with($template,'Hero.')||!starter_has($template)) { $pdo->rollBack(); json_response(['error'=>'invalid_hero_template_id'],400); }
+            $genderValue=strtolower((string)$gender); $genderValue=explode('::',$genderValue); $genderValue=end($genderValue);
+            $normalized=in_array($genderValue,['1','male','m'],true)?1:(in_array($genderValue,['2','female','f'],true)?2:0);
+            if(!$normalized) { $pdo->rollBack(); json_response(['error'=>'invalid_gender'],400); }
+            $attributes=starter_attributes($template);
+            $attributes['hero_name']=$heroName; $attributes['gender']=$normalized; $attributes['ot65_variant']='default';
+            $id=starter_guid(); $profile['items'][$id]=['templateId'=>$template,'attributes'=>$attributes,'quantity'=>1];
+            $changes[]=['changeType'=>'itemAdded','itemId'=>$id,'item'=>$profile['items'][$id]];
+            $default=(string)($profile['stats']['attributes']['defaultHeroId']??'');
+            if(!str_starts_with((string)($profile['items'][$default]['templateId']??''),'Hero.')) mcp_stat_change($profile,'defaultHeroId',$id,$changes);
+        } elseif($operation==='DeleteHero') {
+            $id=$body['heroId']??'';
+            if(!is_string($id)||!str_starts_with((string)($profile['items'][$id]['templateId']??''),'Hero.')) { $pdo->rollBack(); json_response(['error'=>'invalid_hero_id'],400); }
+            if(($profile['stats']['attributes']['defaultHeroId']??'')===$id) mcp_stat_change($profile,'defaultHeroId','',$changes);
+            unset($profile['items'][$id]); $changes[]=['changeType'=>'itemRemoved','itemId'=>$id];
+        } elseif($operation==='SetHeroAbilities') {
+            $id=$body['heroId']??''; $hero=is_string($id)?($profile['items'][$id]??null):null;
+            if(!$hero||!str_starts_with((string)($hero['templateId']??''),'Hero.')) { $pdo->rollBack(); json_response(['error'=>'invalid_hero_id'],400); }
+            $fields=['primaryTraitAbilities'=>'Primary_Trait_Abilities','secondaryTraitAbilities_Alpha'=>'Secondary_Trait_Alpha_Abilities','secondaryTraitAbilities_Beta'=>'Secondary_Trait_Beta_Abilities','secondaryTraitAbilities_Gamma'=>'Secondary_Trait_Gamma_Abilities','secondaryTraitAbilities_Delta'=>'Secondary_Trait_Delta_Abilities'];
+            foreach($fields as $input=>$attribute) if(array_key_exists($input,$body)) {
+                if(!is_array($body[$input])) { $pdo->rollBack(); json_response(['error'=>'invalid_hero_abilities'],400); }
+                mcp_item_change($profile,$id,$attribute,$body[$input],$changes);
+            }
         } elseif($operation==='UpgradeItem') {
             $id=$body['targetItemId']??'';
             $target=is_string($id)?($profile['items'][$id]??null):null;
