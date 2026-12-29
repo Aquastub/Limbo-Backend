@@ -14,15 +14,15 @@ function starter_item(array &$profile,string $template,array $attributes,int $qu
 }
 function starter_attributes(string $template): array {
     $a=['max_level_bonus'=>0,'level'=>1,'item_seen'=>false,'bItemSeen'=>0,'xp'=>0,'variants'=>[],'favorite'=>false];
-    if(str_starts_with($template,'Quest.')) return $a+[
+    if(str_starts_with($template,'Quest.')) return array_merge($a,[
       'bSentNewNotification'=>false,'bAllObjectivesComplete'=>false,'quest_pool'=>'',
       'quest_state'=>'Active','state'=>'Active','last_state_change_time'=>gmdate('Y-m-d\\TH:i:s.000\\Z'),
       'quest_rarity'=>'uncommon','level'=>-1
-    ];
-    if(str_starts_with($template,'MyFortBuilding.')) return $a+[
+    ]);
+    if(str_starts_with($template,'MyFortBuilding.')) return array_merge($a,[
       'level'=>0,'buildingState'=>'Locked','managerInstanceId'=>'',
       'workerInstanceIds'=>['','','','','',''],'parentBuildingId'=>''
-    ];
+    ]);
     if(str_starts_with($template,'Schematic.')) return $a+[
       'alterationDefinitions'=>[],'durability'=>375,'inventory_overflow_date'=>false,
       'itemSource'=>null,'loadedAmmo'=>0
@@ -64,7 +64,6 @@ function seed_starter_profile(array &$profile,bool $dedicated=false): bool {
       'Schematic.consumable_buff_superspeed','Schematic.assault_auto_t02','Schematic.trap_floor_track'
     ];
     foreach($schematics as $template) starter_add($profile,$template);
-    starter_add($profile,'Schematic.assault_auto_t02',1,['level'=>1]);
 
     if(!$dedicated) {
       foreach([
