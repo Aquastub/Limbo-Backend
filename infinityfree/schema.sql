@@ -1,0 +1,35 @@
+CREATE TABLE IF NOT EXISTS users (
+  account_id CHAR(32) PRIMARY KEY,
+  username VARCHAR(64) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  is_dedicated TINYINT(1) NOT NULL DEFAULT 0,
+  cloud_storage LONGTEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS auth_tokens (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  token_type VARCHAR(16) NOT NULL,
+  identifier VARCHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_auth_owner (token_type, identifier),
+  INDEX idx_auth_expiry (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS profiles (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  account_id CHAR(32) NOT NULL,
+  profile_id VARCHAR(32) NOT NULL,
+  rvn INT NOT NULL DEFAULT 1,
+  command_revision INT NOT NULL DEFAULT 1,
+  wipe_number INT NOT NULL DEFAULT 1,
+  version VARCHAR(16) NOT NULL DEFAULT 'v1',
+  notifications INT NOT NULL DEFAULT 0,
+  profile_json LONGTEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_profile_owner (account_id, profile_id),
+  CONSTRAINT fk_profiles_user FOREIGN KEY (account_id) REFERENCES users(account_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
