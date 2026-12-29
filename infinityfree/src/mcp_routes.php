@@ -321,10 +321,12 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             };
             $heroId=$body['heroId']??null;
             $modeRaw=$readField($body,'modeLoadout');
-            $mode=$normalizeLoadout($modeRaw,$body['loadoutName']??null);
+            $bodyLoadoutName=$readField($body,'loadoutName');
+            $bodySelectedGadgets=$readField($body,'selectedGadgets');
+            $mode=$normalizeLoadout($modeRaw,$bodyLoadoutName);
             $heroRaw=$readField($body,'heroModeLoadout');
-            $heroMode=$normalizeLoadout($heroRaw,$mode['loadoutName']??($body['loadoutName']??null));
-            $direct=$normalizeLoadout(['loadoutName'=>$body['loadoutName']??null,'selectedGadgets'=>$body['selectedGadgets']??null],$mode['loadoutName']??($heroMode['loadoutName']??null));
+            $heroMode=$normalizeLoadout($heroRaw,$mode['loadoutName']??$bodyLoadoutName);
+            $direct=$normalizeLoadout(['loadoutName'=>$bodyLoadoutName,'selectedGadgets'=>$bodySelectedGadgets],$mode['loadoutName']??($heroMode['loadoutName']??null));
             $directSelection=is_array($direct)&&is_array($direct['selectedGadgets']??null)?$direct:null;
             if($mode===null) $mode=$directSelection;
             if($heroMode===null&&is_string($heroId)&&$heroId!=='') $heroMode=$directSelection;
