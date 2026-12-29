@@ -31,7 +31,7 @@ function profile_create(PDO $pdo,string $accountId,string $profileId,bool $dedic
     $q->execute([$accountId,$profileId,1,1,json_encode($profile,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE)]);
     return $profile;
 }
-function profile_save(PDO $pdo,array $profile): void {
+function profile_save(PDO $pdo,array &$profile): void {
     $profile['rvn']=(int)($profile['rvn']??1)+1;
     $profile['commandRevision']=(int)($profile['commandRevision']??1)+1;
     $profile['updated']=gmdate('Y-m-d\\TH:i:s.000\\Z');
