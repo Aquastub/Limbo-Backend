@@ -2304,9 +2304,12 @@ module.exports = Object.assign((app, options = {}) => {
         const wrapper = new ProfileWrapper(profile);
         let heroXp = null;
 
-        // Score-earned Hero XP is granted on wins and losses. The run ID makes retries
-        // idempotent without preventing the same mission tile from being replayed later.
-        if (Number.isSafeInteger(score) && score > 0 && missionRunId) {
+        // Score-earned Hero XP is granted on wins and losses at 10 score points per XP.
+        // The run ID makes retries idempotent without blocking later replays of the same tile.
+        const earnedHeroXp = Number.isSafeInteger(score) && score > 0
+            ? Math.floor(score / 10)
+            : 0;
+        if (earnedHeroXp > 0 && missionRunId) {
             const attributes = profile.stats.attributes;
             const priorRuns = Array.isArray(attributes.limboMissionXpRuns)
                 ? attributes.limboMissionXpRuns.filter(id => typeof id === "string").slice(-99)
@@ -2318,11 +2321,11 @@ module.exports = Object.assign((app, options = {}) => {
                 heroXp = { duplicate: true, quantity: 0 };
             } else if (hero && String(hero.templateId).startsWith("Hero.")) {
                 const oldXp = Number(hero.attributes?.xp);
-                const totalXp = (Number.isFinite(oldXp) && oldXp >= 0 ? oldXp : 0) + score;
+                const totalXp = (Number.isFinite(oldXp) && oldXp >= 0 ? oldXp : 0) + earnedHeroXp;
                 wrapper.updateAttribute(heroId, "xp", totalXp);
                 attributes.limboMissionXpRuns = [...priorRuns, missionRunId];
                 profile.markModified("stats");
-                heroXp = { heroId, quantity: score, totalXp };
+                heroXp = { heroId, quantity: earnedHeroXp, totalXp };
             }
         }
 
