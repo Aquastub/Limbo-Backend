@@ -3,7 +3,8 @@
 This directory is a separate PHP/MySQL deployment target. The Node.js edition at the repository root is unchanged.
 
 ## Deployment
-1. From the repository root, run `node tools/build-infinityfree-starter-catalog.js` to generate `infinityfree/data/starter_catalog.json` from the checked-in OT6.5 game data. Upload the generated `data/starter_catalog.json` with this directory; without it, game-data-dependent starter items are deliberately skipped rather than fabricated.2. Create a MySQL database in the hosting control panel.
+1. From the repository root, run `node tools/build-infinityfree-starter-catalog.js` to generate `infinityfree/data/starter_catalog.json` from the checked-in OT6.5 game data. Upload the generated `data/starter_catalog.json` with this directory; without it, game-data-dependent starter items are deliberately skipped rather than fabricated.
+2. Create a MySQL database in the hosting control panel.
 3. Import `schema.sql` using phpMyAdmin.
 4. Copy `config.example.php` to `config.php` and fill in the database credentials and a long random JWT secret.
 5. Upload this directory into the website's document root (or point the domain at it).
