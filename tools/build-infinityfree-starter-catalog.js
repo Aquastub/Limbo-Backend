@@ -18,7 +18,7 @@ for (const quest of game.getItemsStartingWith('Quest.')) {
   ids.add(quest.templateId);
   for (const reward of quest.Properties?.Rewards || []) {
     const objectName = String(reward.ItemDefinition?.ObjectName || '');
-    const name = objectName.includes("'") ? objectName.split("'")[1] : String(reward.ItemDefinition || '').split('.').pop();
+    const name = objectName.includes("'") ? objectName.split("'")[1] : String(reward.ItemDefinition || '').split('.')[1] || String(reward.ItemDefinition || '').split('.').pop();
     const definition = game.getItem(name);
     if (definition) ids.add(definition.templateId);
   }
