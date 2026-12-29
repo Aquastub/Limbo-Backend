@@ -33,7 +33,7 @@ function dailyMapStyleForMission(theater, mission, date = new Date()) {
 
     // Special mission tiles (Outposts, Critical Missions, onboarding, etc.)
     // keep their authored theme. Only standard Normal mission tiles rotate.
-    if (!tile || tile.tileType !== "Normal") {
+    if (!tile || tile.tileType !== "Normal" || !kRotatingZoneThemes.includes(tile.zoneTheme)) {
         return null;
     }
 
