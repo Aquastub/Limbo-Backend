@@ -12,6 +12,17 @@ const ids = new Set([
   'Ammo.ammodatabulletslight','Ammo.ammodatabulletsmedium','Ammo.ammodatabulletsheavy',
   'Ammo.ammodatashells','Ammo.ammodataenergycell'
 ]);
+// Include every quest plus every item referenced by its reward list so PHP can
+// complete objectives and grant rewards without loading thousands of JSON files.
+for (const quest of game.getItemsStartingWith('Quest.')) {
+  ids.add(quest.templateId);
+  for (const reward of quest.Properties?.Rewards || []) {
+    const objectName = String(reward.ItemDefinition?.ObjectName || '');
+    const name = objectName.includes("'") ? objectName.split("'")[1] : String(reward.ItemDefinition || '').split('.').pop();
+    const definition = game.getItem(name);
+    if (definition) ids.add(definition.templateId);
+  }
+}
 for (const item of game.getAllItems('MyFortBuilding')) ids.add(item.templateId);
 for (const item of game.getAllItems('Resource')) ids.add(item.templateId);
 for (const item of game.getAllItems('ItemData')) {
