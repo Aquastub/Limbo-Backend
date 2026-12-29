@@ -79,6 +79,12 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
     try {
         $profile=profile_get($pdo,$user['account_id'],$profileId);
         if(!$profile) { $pdo->rollBack(); json_response(['error'=>'profile_id_not_found'],404); }
+        // OT6.5 routes hero and worker retirement through RecycleItem from the client UI.
+        if($operation==='RecycleItem') {
+            $retireId=$body['targetItemId']??'';
+            $retireTemplate=is_string($retireId)?(string)($profile['items'][$retireId]['templateId']??''):'';
+            if(str_starts_with($retireTemplate,'Hero.')||str_starts_with($retireTemplate,'Worker.')) $operation='RetireHero';
+        }
         $base=(int)($profile['rvn']??0); $changes=[]; $notifications=[];
         if($operation==='MarkItemSeen') {
             if(!is_array($body['itemIds']??null)) { $pdo->rollBack(); json_response(['error'=>'missing_item_ids'],400); }
