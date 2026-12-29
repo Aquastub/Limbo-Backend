@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Limbo · Custom Weapon Maker</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1018;--panel:#121b27;--panel2:#182434;--line:#29394c;--text:#edf4fb;--muted:#8fa2b8;--cyan:#56d7ef;--blue:#3987ff;--good:#73dda8}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% -10%,#173451 0,transparent 42%),var(--bg);color:var(--text);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+header{height:68px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 26px;background:#0b121cdd;position:sticky;top:0;z-index:3;backdrop-filter:blur(12px)}
+.brand{font-weight:850;letter-spacing:.08em}.brand span{color:var(--cyan)}.sub{color:var(--muted);font-size:12px;margin-left:14px}
+main{max-width:1240px;margin:26px auto;padding:0 18px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(300px,.7fr);gap:18px}
+.panel{background:linear-gradient(145deg,#152131,#101925);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 14px 40px #0003}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:15px;margin:0 0 16px;letter-spacing:.04em}.muted{color:var(--muted)}.intro{margin-bottom:20px}
+.section{padding:18px 0;border-top:1px solid var(--line)}.section:first-of-type{border:0;padding-top:8px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+label{display:block;color:#b6c6d8;font-size:12px;font-weight:650;margin-bottom:5px}
+input,select,textarea{width:100%;background:#0b1420;border:1px solid #304359;color:var(--text);border-radius:8px;padding:10px;font:inherit;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 2px #56d7ef22}
+textarea{min-height:110px;resize:vertical;font:12px ui-monospace,Consolas,monospace}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+button{border:1px solid #36506a;border-radius:8px;background:#1a2b3e;color:var(--text);padding:10px 13px;font-weight:700;cursor:pointer}
+button.primary{background:linear-gradient(120deg,#167aa5,#2866c7);border-color:#459ecf}button:hover{filter:brightness(1.16)}
+.preview{position:sticky;top:88px;align-self:start}.weapon-card{border:1px solid #36516b;background:linear-gradient(145deg,#1a3146,#101a27);border-radius:12px;padding:18px;margin:14px 0}
+.weapon-icon{height:125px;display:grid;place-items:center;font-size:60px;background:linear-gradient(135deg,#243f56,#0c1723);border-radius:9px;margin-bottom:13px}
+.statline{display:flex;justify-content:space-between;border-bottom:1px solid #ffffff12;padding:7px 0;color:#b5c7d9}.statline b{color:white;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:3px 8px;border-radius:20px;background:#17405a;color:#7be3f5;font-size:11px;font-weight:800}
+small{color:var(--muted)}.warning{border-left:3px solid #d6a34e;background:#4a35151f;padding:11px 13px;color:#d9c49d;font-size:12px;margin-top:14px}
+#status{color:var(--good);font-size:12px;min-height:18px}
+@media(max-width:850px){main{grid-template-columns:1fr}.preview{position:static}.grid.three{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.grid,.grid.three{grid-template-columns:1fr}header{padding:0 14px}.sub{display:none}}
+</style>
+</head>
+<body>
+<header><div><span class="brand">LIMBO <span>WEAPON LAB</span></span><span class="sub">CUSTOM WEAPON MAKER · OT6.5</span></div><span class="tag">STANDALONE TOOL</span></header>
+<main>
+<section class="panel">
+<div class="intro"><h1>Custom Weapon Maker</h1><div class="muted">Create a weapon package using compatible OT6.5 weapon definitions and stat fields.</div></div>
+<div class="section"><h2>01 · IDENTITY</h2><div class="grid">
+<div><label for="name">Weapon display name</label><input id="name" value="Storm King's Wrath"></div>
+<div><label for="internal">Internal ID</label><input id="internal" value="Assault_StormKingsWrath_T05"></div>
+<div><label for="type">Weapon class</label><select id="type"><option value="Assault">Assault Rifle</option><option value="SMG">SMG</option><option value="Shotgun">Shotgun</option><option value="Pistol">Pistol</option><option value="Sniper">Sniper</option><option value="Launcher">Launcher</option><option value="Melee">Melee</option></select></div>
+<div><label for="rarity">Rarity</label><select id="rarity"><option value="Handmade">Common</option><option value="Ordinary">Uncommon</option><option value="Uncommon">Uncommon+</option><option value="Rare">Rare</option><option value="Epic">Epic</option><option value="Legendary">Legendary</option></select></div>
+<div><label for="tier">Tier</label><select id="tier"><option value="I">I</option><option value="II">II</option><option value="III">III</option><option value="IV">IV</option><option value="V" selected>V</option><option value="VI">VI</option><option value="VII">VII</option><option value="VIII">VIII</option><option value="IX">IX</option><option value="X">X</option></select></div>
+<div><label for="base">Base definition / actor</label><select id="base"><option value="Assault_Bulletswarm_T05">Bullet Swarm (rapid-fire AR)</option><option value="Assault_Auto_T05">Automatic Assault Rifle</option><option value="Assault_Burst_T05">Burst Assault Rifle</option><option value="Assault_SemiAuto_T05">Semi-Auto Assault Rifle</option></select></div>
+</div><div style="margin-top:12px"><label for="description">Description</label><textarea id="description">A custom rapid-fire assault rifle built around the Storm King weapon set.</textarea></div></div>
+<div class="section"><h2>02 · COMBAT SETTINGS</h2><div class="grid three">
+<div><label for="damage">Close damage</label><input id="damage" type="number" min="0" value="18"></div>
+<div><label for="mid">Mid damage</label><input id="mid" type="number" min="0" value="14"></div>
+<div><label for="long">Long damage</label><input id="long" type="number" min="0" value="9"></div>
+<div><label for="rate">Fire rate (shots/sec)</label><input id="rate" type="number" min=".1" step=".1" value="10"></div>
+<div><label for="mag">Magazine size</label><input id="mag" type="number" min="1" value="40"></div>
+<div><label for="reload">Reload time (sec)</label><input id="reload" type="number" min=".1" step=".1" value="2.4"></div>
+<div><label for="crit">Critical chance</label><input id="crit" type="number" min="0" max="1" step=".01" value=".10"></div>
+<div><label for="critdmg">Critical multiplier</label><input id="critdmg" type="number" min="1" step=".05" value="2.25"></div>
+<div><label for="durability">Durability</label><input id="durability" type="number" min="1" value="375"></div>
+</div></div>
+<div class="section"><h2>03 · AMMO & ASSETS</h2><div class="grid">
+<div><label for="ammo">Ammo type</label><select id="ammo"><option value="AmmoDataBulletsMedium">Medium Bullets</option><option value="AmmoDataBulletsLight">Light Bullets</option><option value="AmmoDataBulletsHeavy">Heavy Bullets</option><option value="AmmoDataShells">Shells</option><option value="AmmoDataExplosive">Explosive Ammo</option><option value="AmmoDataEnergyCell">Energy Cells</option></select></div>
+<div><label for="trigger">Trigger type</label><select id="trigger"><option value="Automatic">Automatic</option><option value="Burst">Burst</option><option value="SemiAutomatic">Semi-Automatic</option><option value="FullyCharged">Charged</option></select></div>
+<div><label for="mesh">Mesh asset path</label><input id="mesh" value="FortniteGame/Content/Weapons/FORT_Rifles/Mesh/SK_SAW.0"></div>
+<div><label for="actor">Weapon actor blueprint</label><input id="actor" value="/Game/Weapons/FORT_Rifles/Blueprints/Assault/B_Assault_Bulletswarm.B_Assault_Bulletswarm_C"></div>
+</div><div class="warning">The selected base must exist in the user's OT6.5 client. A JSON definition cannot create missing Unreal meshes, blueprints, animations, or textures. This maker packages references and stat overrides; the Limbo runtime injector still needs to register the custom stat row and definition before the weapon can be spawned.</div></div>
+<div class="actions"><button class="primary" id="export">Export Limbo package</button><button id="def">Download definition JSON</button><button id="stats">Download stat row JSON</button><button id="save">Save locally</button><button id="reset">Reset example</button></div><div id="status" aria-live="polite"></div>
+</section>
+<aside class="panel preview"><h2>WEAPON PREVIEW</h2><div class="weapon-card"><div class="weapon-icon">⚡</div><div class="tag" id="tag">LEGENDARY · TIER V</div><h2 id="pname" style="font-size:21px;margin:10px 0 4px">Storm King's Wrath</h2><div class="muted" id="pdesc">A custom rapid-fire assault rifle built around the Storm King weapon set.</div><div style="margin-top:14px"><div class="statline"><span>Damage</span><b id="pdmg">18 / 14 / 9</b></div><div class="statline"><span>Fire rate</span><b id="prate">10 shots/sec</b></div><div class="statline"><span>Magazine</span><b id="pmag">40</b></div><div class="statline"><span>Reload</span><b id="preload">2.4 sec</b></div><div class="statline"><span>Ammo</span><b id="pammo">Medium Bullets</b></div><div class="statline"><span>Durability</span><b id="pdur">375</b></div></div></div><h2>PACKAGE OUTPUT</h2><textarea id="output" readonly spellcheck="false"></textarea><small>Generated locally in your browser. No upload or account connection.</small></aside>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fields=['name','internal','type','rarity','tier','base','description','damage','mid','long','rate','mag','reload','crit','critdmg','durability','ammo','trigger','mesh','actor'];
+const ammoNames={AmmoDataBulletsMedium:'Medium Bullets',AmmoDataBulletsLight:'Light Bullets',AmmoDataBulletsHeavy:'Heavy Bullets',AmmoDataShells:'Shells',AmmoDataExplosive:'Explosive Ammo',AmmoDataEnergyCell:'Energy Cells'};
+const rarityTier={Handmade:'Common',Ordinary:'Uncommon',Uncommon:'Uncommon',Rare:'Rare',Epic:'Epic',Legendary:'Legendary'};
+function values(){const v={};fields.forEach(k=>v[k]=$(k).value);return v}
+function slug(s){return s.replace(/[^a-zA-Z0-9_]/g,'_').replace(/_+/g,'_')}
+function packageData(){
+ const v=values(), id=slug(v.internal), tier=String(v.tier), stat={
+  Spread:4.33,SpreadDownsights:.4,StandingStillSpreadMultiplier:.6,HeatX1:3,HeatY1:.3,HeatX2:5,HeatY2:.4,HeatX3:13,HeatY3:1.25,HeatXScale:0,HeatYScale:0,
+  CoolX1:3,CoolY1:16,CoolX2:5,CoolY2:22,CoolX3:13,CoolY3:22,CoolXScale:0,CoolYScale:0,BulletsPerCartridge:1,FiringRate:+v.rate,ROFScale:0,BurstFiringRate:5,
+  RecoilVert:2,RecoilVertScale:0,VertRecoilDownChance:0,RecoilHoriz:.6,RecoilHorizScale:0,RecoilInterpSpeed:12,RecoilRecoveryInterpSpeed:10,RecoilRecoveryDelay:.1,RecoilRecoveryFraction:.5,RecoilDownsightsMultiplier:.625,
+  MaxSpareAmmo:120,BulletsPerTracer:1,BaseLevel:1,DmgPB:+v.damage,DmgMid:+v.mid,DmgLong:+v.long,DmgMaxRange:.4,EnvDmgPB:0,EnvDmgMid:0,EnvDmgLong:0,EnvDmgMaxRange:0,
+  RngPB:1536,RngMid:4096,RngLong:6144,RngMax:10240,DmgScaleTable:null,DmgScaleTableRow:'None',DmgScale:.05,EnvDmgScaleTable:null,EnvDmgScaleTableRow:'None',EnvDmgScale:0,
+  SurfaceRatioRowName:'BulletMedium',DamageZone_Light:1,DamageZone_Normal:1,DamageZone_Critical:+v.critdmg,DamageZone_Vulnerability:1.5,KnockbackMagnitude:0,MidRangeKnockbackMagnitude:0,LongRangeKnockbackMagnitude:0,KnockbackZAngle:0,ControlStrength:0,MidRangeControlStrength:0,LongRangeControlStrength:0,StunTime:0,StunScale:0,
+  Durability:{ObjectName:"DataTable'WeaponDurabilityRarity'",ObjectPath:'FortniteGame/Content/Weapons/DataTables/WeaponDurabilityRarity.0'},DurabilityRowName:'Default_Ranged',DurabilityScale:0,DurabilityPerUse:1,DurabilityChance:.121527776,DiceCritChance:+v.crit,DiceCritDamageMultiplier:+v.critdmg,
+  ReloadTime:+v.reload,ReloadScale:0,bReloadIndividualBullets:false,ClipSize:+v.mag,ClipScale:0,InitialClips:3,CartridgePerFire:1,AmmoCostPerFire:1,MaxAmmoCostPerFire:1,MinChargeTime:0,MaxChargeTime:0,ChargeDownTime:0,MinChargeDamageMultiplier:1,MaxChargeDamageMultiplier:1
+ };
+ const def=[{Type:'FortWeaponRangedItemDefinition',Name:id,Class:"UScriptClass'FortWeaponRangedItemDefinition'",Properties:{
+  WeaponActorClass:v.actor,WeaponMeshOverride:{ObjectName:"SkeletalMesh'"+v.mesh.split('/').pop().replace(/\.0$/,'')+"'",ObjectPath:v.mesh},
+  WeaponStatHandle:{DataTable:{ObjectName:"DataTable'RangedWeapons'",ObjectPath:'FortniteGame/Content/Weapons/DataTables/RangedWeapons.0'},RowName:id},
+  BaseAlteration:{ObjectName:"FortAlterationItemDefinition'BaseAlteration_BallisticDamage'",ObjectPath:'FortniteGame/Content/Loot/Alterations/DamageTypeAlterations/BaseAlteration_BallisticDamage.0'},
+  PrimaryFireAbility:'/Game/Abilities/Weapons/Ranged/GA_Ranged_GenericDamage.GA_Ranged_GenericDamage_C',
+  AmmoData:{ObjectName:"FortAmmoItemDefinition'"+v.ammo+"'",ObjectPath:'FortniteGame/Content/Weapons/AmmoItemData/'+v.ammo+'.0'},
+  TriggerType:'EFortWeaponTriggerType::'+v.trigger,bShowDirectionalArrowWhenFarOff:false,bItemCanBeStolen:false,
+  MiniMapIconBrush:{ImageType:'ESlateBrushImageType::NoImage',ResourceObject:{ObjectName:"Texture2D'Icon-Weapon-Assault-XS'",ObjectPath:'FortniteGame/Content/UI/Icons/Icon-Weapon/Icon-Weapon-Assault-XS.0'}},
+  MiniMapViewableDistance:5000,LootLevelData:{DataTable:{ObjectName:"DataTable'LootLevelData'",ObjectPath:'FortniteGame/Content/Loot/DataTables/LootLevelData.0'},ColumnName:'Category',RowContents:'Default'},
+  PickupStaticMesh:'',PickupSkeletalMesh:v.actor.replace('/Blueprints/Assault/B_Assault_Bulletswarm.B_Assault_Bulletswarm_C', '/Mesh/SK_SAW.SK_SAW'),
+  PickupSound:'/Game/Sounds/Fort_GamePlay_Sounds/Loot/AR_Pickup_Cue.AR_Pickup_Cue',DropSound:'/Game/Sounds/Fort_GamePlay_Sounds/Loot/AR_Drop_Cue.AR_Drop_Cue',
+  DisassemblyLootTierKey:'Disassemble_Ranged_05',DisassembleDurabilityDegradePercentBegin:1,DisassembleDurabilityDegradeMinLootPercent:.35,
+  DisplayName:{Namespace:'',Key:'LIMBO_'+id,SourceString:v.name,LocalizedString:v.name},Description:{Namespace:'',Key:'LIMBO_'+id+'_DESC',SourceString:v.description,LocalizedString:v.description},
+  SearchTags:{Namespace:'',Key:'LIMBO_'+id+'_TAGS',SourceString:'Guns '+v.type+' '+v.ammo+' '+v.trigger,LocalizedString:'Guns '+v.type+' '+v.ammo+' '+v.trigger},
+  GameplayTags:['Weapon.Ranged.'+v.type.toLowerCase(),'Gameplay.DamageSource.Weapon'],AttributeTemplate:'/Game/Weapons/AttributeTemplates/DefaultRangedWeaponAttributeTemplate.DefaultRangedWeaponAttributeTemplate',
+  IconBrush:{ImageSize:{X:256,Y:256},ResourceObject:{ObjectName:"Texture2D'"+v.mesh.split('/').pop().replace(/\.0$/,'')+"'",ObjectPath:v.mesh}},
+  bCalculateRarityFromQualityAndTier:true,Tier:'EFortItemTier::'+tier,Rarity:'EFortRarity::'+v.rarity
+ }}];
+ return {format:'limbo-custom-weapon-package',version:1,weaponId:id,files:{
+  definition:{path:'common/custom_weapons/'+id+'.json',content:JSON.stringify(def,null,2)},
+  statRow:{path:'common/custom_weapon_stats/'+id+'.json',content:JSON.stringify({Name:id,Rows:{[id]:stat}},null,2)}
+ },notes:['Definition and stat row are generated from a compatible OT6.5 template.','A Limbo runtime loader/injector must merge these files into game data and register the stat row before use.','Referenced Unreal assets must already exist in the client or be supplied in a compatible mounted pak.']};
+}
+function render(){const v=values();$('pname').textContent=v.name;$('pdesc').textContent=v.description;$('tag').textContent=v.rarity.toUpperCase()+' · TIER '+v.tier;$('pdmg').textContent=v.damage+' / '+v.mid+' / '+v.long;$('prate').textContent=v.rate+' shots/sec';$('pmag').textContent=v.mag;$('preload').textContent=v.reload+' sec';$('pammo').textContent=ammoNames[v.ammo];$('pdur').textContent=v.durability;$('output').value=JSON.stringify(packageData(),null,2)}
+function download(name,data){const blob=new Blob([data],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function status(s){$('status').textContent=s}
+fields.forEach(k=>$(k).addEventListener('input',render));
+$('export').onclick=()=>{const p=packageData();download(p.weaponId+'_LimboPackage.json',JSON.stringify(p,null,2));status('Limbo package exported.');};
+$('def').onclick=()=>{const p=packageData();download(p.weaponId+'.json',p.files.definition.content);status('Weapon definition exported.');};
+$('stats').onclick=()=>{const p=packageData();download(p.weaponId+'_stats.json',p.files.statRow.content);status('Stat row exported.');};
+$('save').onclick=()=>{localStorage.setItem('limboWeaponMaker',JSON.stringify(values()));status('Weapon saved in this browser.');};
+$('reset').onclick=()=>{localStorage.removeItem('limboWeaponMaker');location.reload()};
+try{const saved=JSON.parse(localStorage.getItem('limboWeaponMaker')||'null');if(saved)fields.forEach(k=>{if(saved[k]!==undefined)$(k).value=saved[k]})}catch(e){}
+render();
+</script>
+</body></html>
