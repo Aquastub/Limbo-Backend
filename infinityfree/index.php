@@ -33,8 +33,8 @@ if ($method === 'POST' && $path === '/account/api/oauth/token') {
             $q->execute([$accountId,$username,password_hash($password,PASSWORD_BCRYPT)]);
         } catch (PDOException $e) { json_response(['error'=>'account_creation_failed'],409); }
         $user=['account_id'=>$accountId,'username'=>$username,'password_hash'=>password_hash($password,PASSWORD_BCRYPT),'is_dedicated'=>0];
-        profile_create($pdo,$accountId,'profile0');
-        profile_create($pdo,$accountId,'theater0');
+        profile_create($pdo,$accountId,'profile0',false);
+        profile_create($pdo,$accountId,'theater0',false);
     } elseif (!password_verify($password,$user['password_hash'])) json_response(['error'=>'invalid_auth'],401);
     $accountId=$user['account_id'];
     delete_owner_tokens($pdo,'access',$accountId); delete_owner_tokens($pdo,'refresh',$accountId);
