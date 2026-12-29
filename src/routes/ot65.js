@@ -2311,12 +2311,22 @@ module.exports = Object.assign((app, options = {}) => {
             const priorRuns = Array.isArray(attributes.limboMissionXpRuns)
                 ? attributes.limboMissionXpRuns.filter(id => typeof id === "string").slice(-99)
                 : [];
-            const heroId = attributes.defaultHeroId;
-            const hero = heroId && profile.items[heroId];
+
+            // Prefer the selected hero, but recover gracefully if defaultHeroId is
+            // unset/stale. The rest of the backend already treats Hero.* items as heroes.
+            const selectedHeroId = attributes.defaultHeroId;
+            const selectedHero = selectedHeroId && profile.items[selectedHeroId];
+            const fallbackHeroEntry = Object.entries(profile.items || {}).find(([, item]) =>
+                /^Hero\\./i.test(String(item?.templateId || ""))
+            );
+            const heroId = selectedHero && /^Hero\\./i.test(String(selectedHero.templateId || ""))
+                ? selectedHeroId
+                : (fallbackHeroEntry?.[0] || "");
+            const hero = heroId ? profile.items[heroId] : null;
 
             if (priorRuns.includes(missionRunId)) {
                 heroXp = { duplicate: true, quantity: 0 };
-            } else if (hero && String(hero.templateId).startsWith("Hero.")) {
+            } else if (hero) {
                 const oldXp = Number(hero.attributes?.xp);
                 const xpAward = Math.floor(score / 20);
                 const totalXp = (Number.isFinite(oldXp) && oldXp >= 0 ? oldXp : 0) + xpAward;
@@ -2324,7 +2334,16 @@ module.exports = Object.assign((app, options = {}) => {
                 attributes.limboMissionXpRuns = [...priorRuns, missionRunId];
                 profile.markModified("stats");
                 heroXp = { heroId, quantity: xpAward, score, totalXp };
+            } else {
+                heroXp = { quantity: 0, score, reason: "no_hero_item" };
+                console.warn(`[OT6.5] mission ${missionGuid}: score ${score} received, but no Hero.* item exists in profile`);
             }
+        } else {
+            const reason = !Number.isSafeInteger(score) || score <= 0
+                ? "missing_or_invalid_score"
+                : "missing_mission_run_id";
+            console.warn(`[OT6.5] mission ${missionGuid}: Hero XP skipped (${reason}); score=${String(score)}, missionRunId=${String(missionRunId)}`);
+            heroXp = { quantity: 0, reason };
         }
 
         if (heroXp?.quantity) {
