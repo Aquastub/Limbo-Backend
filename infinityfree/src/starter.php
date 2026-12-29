@@ -2,11 +2,19 @@
 declare(strict_types=1);
 
 /*
- * PHP port of the known deterministic account-creation grants in src/routes/auth.js
- * and src/util/starter.js. Template IDs and quantities below are copied from those
- * sources; this deliberately does not fabricate the 3,000+ game-data definitions.
+ * PHP starter-profile port. Definitions are sourced from common/game_data by
+ * tools/build-infinityfree-starter-catalog.js; unknown template IDs are never granted.
  */
 function starter_guid(): string { return bin2hex(random_bytes(16)); }
+function starter_catalog(): array {
+    static $catalog=null;
+    if ($catalog!==null) return $catalog;
+    $file=dirname(__DIR__).'/data/starter_catalog.json';
+    if (!is_file($file)) return $catalog=[];
+    $decoded=json_decode((string)file_get_contents($file),true);
+    return $catalog=is_array($decoded['items']??null)?$decoded['items']:[];
+}
+function starter_has(string $template): bool { return isset(starter_catalog()[$template]); }
 function starter_item(array &$profile,string $template,array $attributes,int $quantity=1): string {
     $id=starter_guid();
     $profile['items'][$id]=['templateId'=>$template,'attributes'=>$attributes,'quantity'=>$quantity];
@@ -23,39 +31,44 @@ function starter_attributes(string $template): array {
       'level'=>0,'buildingState'=>'Locked','managerInstanceId'=>'',
       'workerInstanceIds'=>['','','','','',''],'parentBuildingId'=>''
     ]);
-    if(str_starts_with($template,'Schematic.')) return $a+[
+    if(in_array(explode('.',$template,2)[0],['Weapon','Trap','Food'],true)) return array_merge($a,[
       'alterationDefinitions'=>[],'durability'=>375,'inventory_overflow_date'=>false,
       'itemSource'=>null,'loadedAmmo'=>0
-    ];
+    ]);
+    if(str_starts_with($template,'Hero.')) return array_merge($a,['hero_name'=>'Default Hero Name','gender'=>1,'mode_loadouts'=>[]]);
+    if(str_starts_with($template,'Worker.')) return array_merge($a,['personality'=>'']);
     return $a;
 }
-function starter_add(array &$profile,string $template,int $quantity=1,array $extra=[]): void {
+function starter_add(array &$profile,string $template,int $quantity=1,array $extra=[]): bool {
+    if(!starter_has($template)) return false;
     starter_item($profile,$template,array_merge(starter_attributes($template),$extra),$quantity);
+    return true;
 }
 function seed_starter_profile(array &$profile,bool $dedicated=false): bool {
     if(($profile['profileId']??'')!=='profile0') return false;
     $attrs=&$profile['stats']['attributes'];
-    if(!empty($attrs['limbo_starter_seed_v1'])) return false;
-
-    // Original OT6.5 tutorial construction resources.
-    starter_add($profile,'AccountResource.poweritemdata',500);
-    starter_add($profile,'AccountResource.manufacturingpartsitemdata',500);
-    starter_add($profile,'AccountResource.constructionplans_class',1);
-
-    // Same onboarding quest IDs and initial objective state as the Node edition.
-    $q=starter_guid();
-    $profile['items'][$q]=['templateId'=>'Quest.homebaseonboarding','attributes'=>starter_attributes('Quest.homebaseonboarding')+[
-      'completion_hbonboarding_completezone'=>1,
-      'completion_hbonboarding_watchsatellitecine'=>1
-    ],'quantity'=>1];
-    starter_add($profile,'Quest.outpostquest_t1_l1',1);
-
-    // Keep the original starter schematics list. Game-data validation is performed
-    // by the Node edition; these exact IDs are the port manifest and are not recipes invented here.
+    if(!empty($attrs['limbo_starter_seed_v2'])) return false;
+    $catalog=starter_catalog();
+    foreach(['AccountResource.poweritemdata'=>500,'AccountResource.manufacturingpartsitemdata'=>500,
+      'AccountResource.constructionplans_class'=>1,'Quest.homebaseonboarding'=>1,'Quest.outpostquest_t1_l1'=>1] as $id=>$qty) {
+        starter_add($profile,$id,$qty);
+    }
+    // Match Node's complete MyFortBuilding catalog: only Command Center starts built.
+    foreach($catalog as $id=>$definition) {
+        if(($definition['type']??'')!=='MyTownBuildingDefinitionData') continue;
+        $extra=['buildingState'=>'CanBuild'];
+        if(($definition['name']??'')==='Building_CommandCenter') $extra=['level'=>1,'buildingState'=>'Idle'];
+        starter_add($profile,$id,1,$extra);
+    }
+    // Vanilla profile has empty wood/stone/metal stacks and all tier-one build pieces.
+    foreach($catalog as $id=>$definition) {
+        if(($definition['type']??'')==='FortResourceItemDefinition') starter_add($profile,$id,0);
+        if(($definition['type']??'')==='ItemData' && preg_match('/^ItemData\\.(Wall|Floor|Stairs|Roof|Cone)_.*_T01$/i',$id)) starter_add($profile,$id,1);
+    }
     $schematics=[
       'Schematic.ammo_bulletslight','Schematic.ammo_bulletsmedium','Schematic.ammo_bulletsheavy',
-      'Schematic.ammo_shells','Schematic.ammo_energycell',
-      'Schematic.ingredient_duct_tape','Schematic.ingredient_gunpowder','Schematic.ingredient_mechanical_parts',
+      'Schematic.ammo_shells','Schematic.ammo_energycell','Schematic.ingredient_duct_tape',
+      'Schematic.ingredient_gunpowder','Schematic.ingredient_mechanical_parts',
       'Schematic.consumable_recovery_balm','Schematic.consumable_recovery_bandage',
       'Schematic.consumable_recovery_firstaidkit','Schematic.consumable_recovery_healthregen',
       'Schematic.consumable_recovery_energyregen','Schematic.consumable_recovery_allregen',
@@ -63,16 +76,13 @@ function seed_starter_profile(array &$profile,bool $dedicated=false): bool {
       'Schematic.consumable_buff_maxhealth','Schematic.consumable_buff_meleecrit',
       'Schematic.consumable_buff_superspeed','Schematic.assault_auto_t02','Schematic.trap_floor_track'
     ];
-    foreach($schematics as $template) starter_add($profile,$template);
-
-    if(!$dedicated) {
-      foreach([
-        'Resource.wooditemdata'=>100,'Resource.stoneitemdata'=>100,'Resource.metalitemdata'=>100,
-        'Ammo.ammodatabulletslight'=>100,'Ammo.ammodatabulletsmedium'=>100,
-        'Ammo.ammodatabulletsheavy'=>50,'Ammo.ammodatashells'=>30,'Ammo.ammodataenergycell'=>100
-      ] as $template=>$quantity) starter_add($profile,$template,$quantity);
-    }
-    $attrs['limbo_starter_seed_v1']=true;
+    foreach($schematics as $id) starter_add($profile,$id);
+    if(!$dedicated) foreach([
+      'Resource.wooditemdata'=>100,'Resource.stoneitemdata'=>100,'Resource.metalitemdata'=>100,
+      'Ammo.ammodatabulletslight'=>100,'Ammo.ammodatabulletsmedium'=>100,
+      'Ammo.ammodatabulletsheavy'=>50,'Ammo.ammodatashells'=>30,'Ammo.ammodataenergycell'=>100
+    ] as $id=>$qty) starter_add($profile,$id,$qty);
+    $attrs['limbo_starter_seed_v2']=true;
     $attrs['limbo_outposts'] ??= [];
     return true;
 }
