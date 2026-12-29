@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/profiles.php';
 
-if ($method==='GET' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32})/client/QueryProfile$#i',$path,$m)) {
+if ($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32})/client/QueryProfile$#i',$path,$m)) {
     $user=authenticate($pdo,$config); if(!$user) json_response(['error'=>'invalid_token'],401);
     $accountId=$user['account_id']; $profileId=(string)($_GET['profileId']??'');
     if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
