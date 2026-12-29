@@ -73,7 +73,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
     if(strtolower($m[1])!==strtolower($user['account_id'])) json_response(['error'=>'no_access'],403);
     $profileId=(string)($_GET['profileId']??''); if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
     $operation=$m[2];
-    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem'];
+    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem'];
     if(!in_array($operation,$allowed,true)) json_response(['errorCode'=>'errors.fortify.mcp.operation_not_implemented','errorMessage'=>"Operation {$operation} is not implemented on this server.",'messageVars'=>[$operation],'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],501);
     $pdo->beginTransaction();
     try {
@@ -138,7 +138,62 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             }
             mcp_item_change($profile,$id,'level',$level+1,$changes);
 
-        } elseif($operation==='ClaimQuestReward') {
+        } elseif($operation==='RecycleItem') {
+            $id=$body['targetItemId']??'';
+            $target=is_string($id)?($profile['items'][$id]??null):null;
+            if(!$target) { $pdo->rollBack(); json_response(['error'=>'invalid_target_item'],400); }
+            $template=(string)($target['templateId']??''); $lower=strtolower($template);
+            if(preg_match('/^(?:schematic|ingredient|trap|gadget)\\.(?:outpostupgrade_stormshieldamplifier|trap_floor_track|g_track)$/i',$template)) { $pdo->rollBack(); json_response(['error'=>'protected_mission_item'],403); }
+            if($lower==='schematic.assault_auto_t02' && ($profile['stats']['attributes']['limbo_starter_striker_id']??$id)===$id) { $pdo->rollBack(); json_response(['error'=>'protected_starter_schematic'],403); }
+            if(str_starts_with($template,'Resource.')||str_starts_with($template,'Ingredient.')) {
+                $quantity=$body['quantity']??1; $owned=(int)($target['quantity']??0);
+                if(!is_int($quantity)||$quantity<1||$quantity>$owned) { $pdo->rollBack(); json_response(['error'=>'invalid_quantity'],400); }
+                $left=$owned-$quantity;
+                if($left===0) { unset($profile['items'][$id]); $changes[]=['changeType'=>'itemRemoved','itemId'=>$id]; }
+                else { $profile['items'][$id]['quantity']=$left; $changes[]=['changeType'=>'itemQuantityChanged','itemId'=>$id,'quantity'=>$left]; }
+            } elseif(str_starts_with($template,'Schematic.')||str_starts_with($template,'Trap.')) {
+                $definition=starter_catalog()[$template]??null;
+                if(!$definition) { $pdo->rollBack(); json_response(['error'=>'missing_item_info'],400); }
+                $properties=$definition['properties']??[];
+                if(str_starts_with($template,'Trap.') && empty($properties['LevelToSacrificeXpHandle'])) {
+                    $definition=starter_catalog()['Schematic.'.explode('.',$template,2)[1]]??$definition;
+                    $properties=$definition['properties']??[];
+                }
+                $row=(string)($properties['LevelToSacrificeXpHandle']['RowName']??'');
+                $data=json_decode((string)file_get_contents(dirname(__DIR__).'/data/starter_catalog.json'),true);
+                $keys=$data['tables']['XPAccountItemRewards'][$row]['Keys']??[];
+                $level=max(1,(int)($target['attributes']['level']??1)); $reward=null; $lastTime=-1; $lastValue=0;
+                foreach($keys as $entry) {
+                    $time=(int)($entry['Time']??-1); $value=(int)($entry['Value']??0);
+                    if($time===$level) { $reward=$value; break; }
+                    if($time>$lastTime) { $lastTime=$time; $lastValue=$value; }
+                }
+                if($reward===null && $level>$lastTime) $reward=$lastValue;
+                if($row===''||$reward===null) { $pdo->rollBack(); json_response(['error'=>'invalid_row_name'],400); }
+                $grants=[['template'=>'AccountResource.schematicxp','quantity'=>$reward]];
+                foreach(($properties['Requirements']??[]) as $requirement) {
+                    if(($requirement['bIsConsumed']??true)===false) continue;
+                    $object=(string)($requirement['ItemDefinition']['ObjectName']??'');
+                    if(!preg_match("/^(FortResourceItemDefinition|FortIngredientItemDefinition|FortConsumableItemDefinition)'([^']+)'/",$object,$match)) continue;
+                    $prefix=['FortResourceItemDefinition'=>'Resource','FortIngredientItemDefinition'=>'Ingredient','FortConsumableItemDefinition'=>'Food'][$match[1]];
+                    $material=$prefix.'.'.strtolower($match[2]); $count=(int)($requirement['Count']??0);
+                    if($count>0 && starter_has($material)) $grants[]=['template'=>$material,'quantity'=>$count];
+                }
+                unset($profile['items'][$id]); $changes[]=['changeType'=>'itemRemoved','itemId'=>$id];
+                $persistent=[];
+                foreach($grants as $grant) {
+                    $existing=null;
+                    foreach($profile['items'] as $ownedId=>$owned) if(strcasecmp((string)($owned['templateId']??''),$grant['template'])===0) {$existing=$ownedId;break;}
+                    if($existing!==null) {
+                        $profile['items'][$existing]['quantity']=(int)($profile['items'][$existing]['quantity']??0)+$grant['quantity'];
+                        $rewardId=$existing;
+                        $changes[]=['changeType'=>'itemQuantityChanged','itemId'=>$existing,'quantity'=>$profile['items'][$existing]['quantity']];
+                    } else $rewardId=mcp_add_quantity($profile,$grant['template'],$grant['quantity'],$changes);
+                    if($rewardId!==null && isset($profile['items'][$rewardId])) $persistent[]=['itemGuid'=>$rewardId,'itemType'=>$grant['template'],'quantity'=>$grant['quantity'],'attributes'=>$profile['items'][$rewardId]['attributes']??[]];
+                }
+                $notifications[]=['type'=>'ItemReward','primary'=>true,'displayLevel'=>0,'overrideTier'=>0,'tier'=>0,'lootGranted'=>['persistentItems'=>$persistent,'worldItems'=>[],'tierGroupName'=>explode('.',$template,2)[1]??$template]];
+            } else { $pdo->rollBack(); json_response(['error'=>'invalid_target_item'],400); }
+
             $id=$body['questId']??'';
             $quest=$profile['items'][$id]??null;
             if(!$quest) { $pdo->rollBack(); json_response(['error'=>'invalid_quest_id'],400); }
