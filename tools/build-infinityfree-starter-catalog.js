@@ -23,6 +23,19 @@ for (const quest of game.getItemsStartingWith('Quest.')) {
     if (definition) ids.add(definition.templateId);
   }
 }
+// Include all schematics and their consumed/non-consumed ingredient definitions so
+// UpgradeItem and future recycle/crafting operations can validate against real data.
+for (const schematic of game.getAllItems('FortSchematicItemDefinition')) {
+  ids.add(schematic.templateId);
+  for (const requirement of schematic.Properties?.Requirements || []) {
+    const objectName = String(requirement.ItemDefinition?.ObjectName || '');
+    const match = objectName.match(/^(Fort(?:Resource|Ingredient|Consumable)ItemDefinition)'([^']+)'$/);
+    if (!match) continue;
+    const prefix = {FortResourceItemDefinition:'Resource',FortIngredientItemDefinition:'Ingredient',FortConsumableItemDefinition:'Food'}[match[1]];
+    const definition = game.getItem(match[2]);
+    if (definition && prefix) ids.add(definition.templateId);
+  }
+}
 for (const item of game.getAllItems('MyFortBuilding')) ids.add(item.templateId);
 for (const item of game.getAllItems('Resource')) ids.add(item.templateId);
 for (const item of game.getAllItems('ItemData')) {
@@ -37,5 +50,5 @@ for (const id of [...ids].sort()) {
 }
 const output = path.join(__dirname, '../infinityfree/data/starter_catalog.json');
 fs.mkdirSync(path.dirname(output), {recursive:true});
-fs.writeFileSync(output, JSON.stringify({version:1,items}, null, 2)+'\\n');
+const xpTable = game.getTable('XPAccountItemLevels');\nfs.writeFileSync(output, JSON.stringify({version:1,items,tables:{XPAccountItemLevels:xpTable?.Rows || {}}}, null, 2)+'\\n');
 console.log('Wrote '+Object.keys(items).length+' verified definitions to '+output);
