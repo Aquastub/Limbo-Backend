@@ -2326,6 +2326,12 @@ module.exports = Object.assign((app, options = {}) => {
             }
         }
 
+        if (heroXp?.quantity) {
+            console.log(`[OT6.5] mission ${missionGuid}: Hero XP +${heroXp.quantity} for ${heroXp.heroId} (total ${heroXp.totalXp})`);
+        } else if (heroXp?.duplicate) {
+            console.log(`[OT6.5] mission ${missionGuid}: duplicate Hero XP report ignored`);
+        }
+
         if (!victory) {
             if (heroXp?.quantity) {
                 profile.markModified("items");
