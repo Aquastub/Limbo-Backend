@@ -117,6 +117,7 @@ test("standard mission map styles rotate once per UTC day without changing missi
         theater.tiles?.[entry.tileIndex]?.tileType === "Normal"
     );
     const originalMission = JSON.stringify(mission);
+    const originalZoneTheme = theater.tiles[mission.tileIndex].zoneTheme;
     const firstDay = new Date("2026-12-29T00:00:00.000Z");
     const secondDay = new Date("2026-12-30T00:00:00.000Z");
 
@@ -130,6 +131,7 @@ test("standard mission map styles rotate once per UTC day without changing missi
     const rotatedTheater = rotated.theaters.find((entry) => entry.uniqueId === theater.uniqueId);
 
     assert.equal(rotatedTheater.tiles[mission.tileIndex].zoneTheme, firstStyle);
+    assert.equal(theater.tiles[mission.tileIndex].zoneTheme, originalZoneTheme, "source map data must not be mutated");
     assert.equal(JSON.stringify(mission), originalMission, "source mission data must not be mutated");
     const rotatedMission = rotated.missions.find((entry) =>
         entry.theaterId === missionTheater.theaterId
