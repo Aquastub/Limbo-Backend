@@ -23,6 +23,5 @@ jobs:
       - name: Check PHP syntax
         shell: bash
         run: |
-          find infinityfree -type f -name "*.php" -print0 | while IFS= read -r -d '' file; do
-            php -l "$file"
-          done
+          set -euo pipefail
+          find infinityfree -type f -name "*.php" -print0 | xargs -0 -n1 php -l
