@@ -73,7 +73,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
     if(strtolower($m[1])!==strtolower($user['account_id'])) json_response(['error'=>'no_access'],403);
     $profileId=(string)($_GET['profileId']??''); if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
     $operation=$m[2];
-    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem'];
+    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero'];
     if(!in_array($operation,$allowed,true)) json_response(['errorCode'=>'errors.fortify.mcp.operation_not_implemented','errorMessage'=>"Operation {$operation} is not implemented on this server.",'messageVars'=>[$operation],'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],501);
     $pdo->beginTransaction();
     try {
@@ -138,6 +138,54 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             }
             mcp_item_change($profile,$id,'level',$level+1,$changes);
 
+        } elseif($operation==='RetireHero') {
+            $id=$body['heroId']??$body['targetItemId']??$body['itemId']??$body['workerId']??'';
+            $target=is_string($id)?($profile['items'][$id]??null):null;
+            $template=(string)($target['templateId']??'');
+            $isHero=str_starts_with($template,'Hero.');
+            $isWorker=str_starts_with($template,'Worker.');
+            if(!$target||(!$isHero&&!$isWorker)) { $pdo->rollBack(); json_response(['error'=>'invalid_hero'],400); }
+            $level=max(1,(int)($target['attributes']['level']??1));
+            $catalog=starter_catalog(); $definition=$catalog[$template]??null;
+            if(!$definition) { $pdo->rollBack(); json_response(['error'=>'missing_item_info'],400); }
+            $data=json_decode((string)file_get_contents(dirname(__DIR__).'/data/starter_catalog.json'),true);
+            $tables=$data['tables']??[];
+            $gained=0;
+            if($isHero) {
+                $heroRow=$tables['XPHeroLevels'][(string)$level]??null;
+                if(!is_array($heroRow)||!isset($heroRow['XP'])) { $pdo->rollBack(); json_response(['error'=>'missing_sacrifice_curve'],400); }
+                $gained=(int)floor((float)$heroRow['XP']*1.1);
+            } else {
+                $row=(string)($definition['properties']['LevelToSacrificeXpHandle']['RowName']??'');
+                if($row==='') { $pdo->rollBack(); json_response(['error'=>'missing_sacrifice_curve'],400); }
+                $keys=$tables['XPAccountItemRewards'][$row]['Keys']??[];
+                $last=null;
+                foreach($keys as $entry) if((int)($entry['Time']??-1)===$level) { $last=(int)($entry['Value']??0); break; }
+                if($last===null && count($keys)) {
+                    $final=end($keys);
+                    if($level>(int)($final['Time']??0)) $last=(int)($final['Value']??0);
+                }
+                if($last===null) { $pdo->rollBack(); json_response(['error'=>'missing_sacrifice_curve'],400); }
+                $gained=$last;
+            }
+            if(($profile['stats']['attributes']['defaultHeroId']??'')===$id) mcp_stat_change($profile,'defaultHeroId','',$changes);
+            if($isWorker) foreach($profile['items'] as $buildingId=>&$building) {
+                if(!str_starts_with((string)($building['templateId']??''),'MyFortBuilding.')) continue;
+                $attrs=$building['attributes']??[];
+                if(($attrs['managerInstanceId']??'')===$id) mcp_item_change($profile,$buildingId,'managerInstanceId','',$changes);
+                if(is_array($attrs['workerInstanceIds']??null)&&in_array($id,$attrs['workerInstanceIds'],true)) {
+                    $workers=array_map(fn($worker)=>$worker===$id?'':$worker,$attrs['workerInstanceIds']);
+                    mcp_item_change($profile,$buildingId,'workerInstanceIds',$workers,$changes);
+                }
+            }
+            unset($building);
+            unset($profile['items'][$id]); $changes[]=['changeType'=>'itemRemoved','itemId'=>$id];
+            if($gained>0) {
+                $rewardId=mcp_add_quantity($profile,'AccountResource.personnelxp',$gained,$changes);
+                $persistent=[];
+                if($rewardId!==null&&isset($profile['items'][$rewardId])) $persistent[]=['itemGuid'=>$rewardId,'itemType'=>'AccountResource.personnelxp','quantity'=>$gained,'attributes'=>$profile['items'][$rewardId]['attributes']??[]];
+                $notifications[]=['type'=>'ItemReward','primary'=>true,'displayLevel'=>0,'overrideTier'=>0,'tier'=>0,'lootGranted'=>['persistentItems'=>$persistent,'worldItems'=>[],'tierGroupName'=>explode('.',$template,2)[1]??$template]];
+            }
         } elseif($operation==='RecycleItem') {
             $id=$body['targetItemId']??'';
             $target=is_string($id)?($profile['items'][$id]??null):null;
@@ -200,6 +248,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
                 $notifications[]=['type'=>'ItemReward','primary'=>true,'displayLevel'=>0,'overrideTier'=>0,'tier'=>0,'lootGranted'=>['persistentItems'=>$persistent,'worldItems'=>[],'tierGroupName'=>explode('.',$template,2)[1]??$template]];
             } else { $pdo->rollBack(); json_response(['error'=>'invalid_target_item'],400); }
 
+        } elseif($operation==='ClaimQuestReward') {
             $id=$body['questId']??'';
             $quest=$profile['items'][$id]??null;
             if(!$quest) { $pdo->rollBack(); json_response(['error'=>'invalid_quest_id'],400); }
