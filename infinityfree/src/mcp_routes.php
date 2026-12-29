@@ -269,7 +269,9 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             if(!is_array($reward)) { $pdo->rollBack(); json_response(['error'=>'missing_daily_reward'],400); }
             $raw=$reward['ItemDefinition']??null; $template=null;
             if(is_string($raw)) {
-                foreach(starter_catalog() as $candidateId=>$definition) if(strcasecmp((string)($definition['name']??''),$raw)===0||strcasecmp($candidateId,$raw)===0) {$template=$candidateId;break;}
+                $assetName=basename(str_replace('\\\\','/',$raw));
+                if(str_contains($assetName,'.')) $assetName=substr($assetName,strrpos($assetName,'.')+1);
+                foreach(starter_catalog() as $candidateId=>$definition) if(strcasecmp((string)($definition['name']??''),$assetName)===0||strcasecmp($candidateId,$raw)===0) {$template=$candidateId;break;}
             }
             $quantity=(int)($reward['ItemCount']??0);
             if($template===null||$quantity<=0) { $pdo->rollBack(); json_response(['error'=>'missing_daily_reward_item'],400); }
