@@ -116,7 +116,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
     if(strtolower($m[1])!==strtolower($user['account_id'])) json_response(['error'=>'no_access'],403);
     $profileId=(string)($_GET['profileId']??''); if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
     $operation=$m[2];
-    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero','AssignWorkerToBuilding','CreateBuilding','UpgradeBuilding','UpgradeWorker','CreateHero','DeleteHero','SetHeroAbilities','SetModeLoadout','SetHeroModeLoadout','ClaimLoginReward','QuestLogin','MarkNewQuestNotificationSent'];
+    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero','AssignWorkerToBuilding','CreateBuilding','UpgradeBuilding','UpgradeWorker','CreateHero','DeleteHero','SetHeroAbilities','SetModeLoadout','SetHeroModeLoadout','ClaimLoginReward','QuestLogin','MarkNewQuestNotificationSent','SetGameplayStats'];
     if(!in_array($operation,$allowed,true)) json_response(['errorCode'=>'errors.fortify.mcp.operation_not_implemented','errorMessage'=>"Operation {$operation} is not implemented on this server.",'messageVars'=>[$operation],'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],501);
     $pdo->beginTransaction();
     try {
@@ -287,6 +287,10 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             foreach($ids as $id) if(is_string($id)&&str_starts_with((string)($profile['items'][$id]['templateId']??''),'Quest.')) {
                 mcp_item_change($profile,$id,'bSentNewNotification',true,$changes);
             }
+        } elseif($operation==='SetGameplayStats') {
+            $gameplayStats=$body['gameplayStats']??null;
+            if(!is_array($gameplayStats)||$gameplayStats===[]) { $pdo->rollBack(); json_response(['error'=>'missing_gameplay_stats'],400); }
+            mcp_stat_change($profile,'gameplay_stats',$gameplayStats,$changes);
         } elseif($operation==='SetModeLoadout'||$operation==='SetHeroModeLoadout') {
             $readField=static function(mixed $value,string $name): mixed {
                 if(!is_array($value)) return null;
