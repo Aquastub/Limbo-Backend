@@ -116,7 +116,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
     if(strtolower($m[1])!==strtolower($user['account_id'])) json_response(['error'=>'no_access'],403);
     $profileId=(string)($_GET['profileId']??''); if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
     $operation=$m[2];
-    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero','AssignWorkerToBuilding','CreateBuilding','UpgradeBuilding','UpgradeWorker','CreateHero','DeleteHero','SetHeroAbilities','SetModeLoadout','SetHeroModeLoadout','ClaimLoginReward','QuestLogin','MarkNewQuestNotificationSent','SetGameplayStats'];
+    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero','AssignWorkerToBuilding','CreateBuilding','UpgradeBuilding','UpgradeWorker','CreateHero','DeleteHero','SetHeroAbilities','SetModeLoadout','SetHeroModeLoadout','ClaimLoginReward','QuestLogin','MarkNewQuestNotificationSent','SetGameplayStats','PurchaseCatalogEntry'];
     if(!in_array($operation,$allowed,true)) json_response(['errorCode'=>'errors.fortify.mcp.operation_not_implemented','errorMessage'=>"Operation {$operation} is not implemented on this server.",'messageVars'=>[$operation],'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],501);
     $pdo->beginTransaction();
     try {
@@ -291,6 +291,38 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             $gameplayStats=$body['gameplayStats']??null;
             if(!is_array($gameplayStats)) { $pdo->rollBack(); json_response(['error'=>'missing_gameplay_stats'],400); }
             mcp_stat_change($profile,'gameplay_stats',$gameplayStats,$changes);
+        } elseif($operation==='PurchaseCatalogEntry') {
+            $offerId=$body['offerId']??null;
+            $quantity=$body['purchaseQuantity']??1;
+            $currency=$body['currency']??null;
+            $subType=$body['currencySubType']??'';
+            if(!is_string($offerId)||$offerId===''||!is_int($quantity)||$quantity<1||$quantity>100) { $pdo->rollBack(); json_response(['error'=>'invalid_purchase_request'],400); }
+            $catalogPath=dirname(__DIR__,2).'/common/catalog.json';
+            $catalog=is_file($catalogPath)?json_decode((string)file_get_contents($catalogPath),true):null;
+            $offer=null;
+            foreach(($catalog['storefronts']??[]) as $storefront) foreach(($storefront['catalogEntries']??[]) as $entry) {
+                if(is_string($entry['offerId']??null)&&strcasecmp($entry['offerId'],$offerId)===0) { $offer=$entry; break 2; }
+            }
+            if(!is_array($offer)) { $pdo->rollBack(); json_response(['error'=>'offer_not_found'],404); }
+            $price=null;
+            foreach(($offer['prices']??[]) as $candidate) if(($candidate['currencyType']??null)===$currency&&($candidate['currencySubType']??'')===$subType) { $price=$candidate; break; }
+            if(!is_array($price)||$currency!=='MtxCurrency') { $pdo->rollBack(); json_response(['error'=>'invalid_currency'],400); }
+            $unitPrice=(int)($price['finalPrice']??-1);
+            $expected=$body['expectedTotalPrice']??$body['expectedPrice']??null;
+            $total=$unitPrice*$quantity;
+            if($unitPrice<0||$expected!==$total) { $pdo->rollBack(); json_response(['error'=>'invalid_price'],400); }
+            $grants=$offer['itemGrants']??null;
+            if(!is_array($grants)||!count($grants)) { $pdo->rollBack(); json_response(['error'=>'offer_has_no_supported_grants'],400); }
+            foreach($grants as $grant) if(!is_array($grant)||!is_string($grant['templateId']??null)||!starter_has($grant['templateId'])||(int)($grant['quantity']??0)<1) {
+                $pdo->rollBack(); json_response(['error'=>'unsupported_offer_grant'],400);
+            }
+            if($total>0&&!mcp_charge($profile,[
+                ['template'=>'Currency.mtxcomplimentary','quantity'=>$total],
+                ['template'=>'Currency.mtxpurchasebonus','quantity'=>$total],
+                ['template'=>'Currency.mtxpurchased','quantity'=>$total],
+                ['template'=>'Currency.mtxgiveaway','quantity'=>$total]
+            ],$changes)) { $pdo->rollBack(); json_response(['error'=>'not_enough_currency'],400); }
+            foreach($grants as $grant) mcp_add_quantity($profile,$grant['templateId'],(int)$grant['quantity']*$quantity,$changes);
         } elseif($operation==='SetModeLoadout'||$operation==='SetHeroModeLoadout') {
             $readField=static function(mixed $value,string $name): mixed {
                 if(!is_array($value)) return null;
