@@ -2318,11 +2318,12 @@ module.exports = Object.assign((app, options = {}) => {
                 heroXp = { duplicate: true, quantity: 0 };
             } else if (hero && String(hero.templateId).startsWith("Hero.")) {
                 const oldXp = Number(hero.attributes?.xp);
-                const totalXp = (Number.isFinite(oldXp) && oldXp >= 0 ? oldXp : 0) + score;
+                const xpAward = Math.floor(score / 20);
+                const totalXp = (Number.isFinite(oldXp) && oldXp >= 0 ? oldXp : 0) + xpAward;
                 wrapper.updateAttribute(heroId, "xp", totalXp);
                 attributes.limboMissionXpRuns = [...priorRuns, missionRunId];
                 profile.markModified("stats");
-                heroXp = { heroId, quantity: score, totalXp };
+                heroXp = { heroId, quantity: xpAward, score, totalXp };
             }
         }
 
