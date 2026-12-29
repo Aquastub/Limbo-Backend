@@ -63,7 +63,7 @@ function seed_starter_profile(array &$profile,bool $dedicated=false): bool {
     // Vanilla profile has empty wood/stone/metal stacks and all tier-one build pieces.
     foreach($catalog as $id=>$definition) {
         if(($definition['type']??'')==='FortResourceItemDefinition') starter_add($profile,$id,0);
-        if(($definition['type']??'')==='ItemData' && preg_match('/^ItemData\\.(Wall|Floor|Stairs|Roof|Cone)_.*_T01$/i',$id)) starter_add($profile,$id,1);
+        if(preg_match('/^ItemData\\.(Wall|Floor|Stairs|Roof|Cone)_.*_T01$/i',$id)) starter_add($profile,$id,1);
     }
     $schematics=[
       'Schematic.ammo_bulletslight','Schematic.ammo_bulletsmedium','Schematic.ammo_bulletsheavy',
