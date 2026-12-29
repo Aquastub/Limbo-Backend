@@ -144,7 +144,13 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             if(!$target) { $pdo->rollBack(); json_response(['error'=>'invalid_target_item'],400); }
             $template=(string)($target['templateId']??''); $lower=strtolower($template);
             if(preg_match('/^(?:schematic|ingredient|trap|gadget)\\.(?:outpostupgrade_stormshieldamplifier|trap_floor_track|g_track)$/i',$template)) { $pdo->rollBack(); json_response(['error'=>'protected_mission_item'],403); }
-            if($lower==='schematic.assault_auto_t02' && ($profile['stats']['attributes']['limbo_starter_striker_id']??$id)===$id) { $pdo->rollBack(); json_response(['error'=>'protected_starter_schematic'],403); }
+            if($lower==='schematic.assault_auto_t02') {
+                $protected=$profile['stats']['attributes']['limbo_starter_striker_id']??null;
+                if(!is_string($protected)||$protected==='') {
+                    foreach($profile['items'] as $candidateId=>$candidate) if(strtolower((string)($candidate['templateId']??''))==='schematic.assault_auto_t02') { $protected=$candidateId; break; }
+                }
+                if($protected===$id) { $pdo->rollBack(); json_response(['error'=>'protected_starter_schematic'],403); }
+            }
             if(str_starts_with($template,'Resource.')||str_starts_with($template,'Ingredient.')) {
                 $quantity=$body['quantity']??1; $owned=(int)($target['quantity']??0);
                 if(!is_int($quantity)||$quantity<1||$quantity>$owned) { $pdo->rollBack(); json_response(['error'=>'invalid_quantity'],400); }
