@@ -22,11 +22,18 @@ function starter_item(array &$profile,string $template,array $attributes,int $qu
 }
 function starter_attributes(string $template): array {
     $a=['max_level_bonus'=>0,'level'=>1,'item_seen'=>false,'bItemSeen'=>0,'xp'=>0,'variants'=>[],'favorite'=>false];
-    if(str_starts_with($template,'Quest.')) return array_merge($a,[
-      'bSentNewNotification'=>false,'bAllObjectivesComplete'=>false,'quest_pool'=>'',
-      'quest_state'=>'Active','state'=>'Active','last_state_change_time'=>gmdate('Y-m-d\\TH:i:s.000\\Z'),
-      'quest_rarity'=>'uncommon','level'=>-1
-    ]);
+    if(str_starts_with($template,'Quest.')) {
+        $quest=array_merge($a,[
+          'bSentNewNotification'=>false,'bAllObjectivesComplete'=>false,'quest_pool'=>'',
+          'quest_state'=>'Active','state'=>'Active','last_state_change_time'=>gmdate('Y-m-d\\TH:i:s.000\\Z'),
+          'quest_rarity'=>'uncommon','level'=>-1
+        ]);
+        foreach((starter_catalog()[$template]['properties']['Objectives']??[]) as $objective) {
+            $row=strtolower((string)($objective['ObjectiveStatHandle']['RowName']??''));
+            if($row!=='') $quest['completion_'.$row]=0;
+        }
+        return $quest;
+    }
     if(str_starts_with($template,'MyFortBuilding.')) return array_merge($a,[
       'level'=>0,'buildingState'=>'Locked','managerInstanceId'=>'',
       'workerInstanceIds'=>['','','','','',''],'parentBuildingId'=>''
@@ -38,7 +45,7 @@ function starter_attributes(string $template): array {
     if(str_starts_with($template,'Hero.')) return array_merge($a,['hero_name'=>'Default Hero Name','gender'=>1,'mode_loadouts'=>[]]);
     if(str_starts_with($template,'Worker.')) {
         $tag=starter_catalog()[$template]['properties']['FixedPersonalityTag'][0]??'';
-        return array_merge($a,['personality'=>$tag!==''?preg_replace('/^Is/','',substr(strrchr($tag,'.')?:$tag,1)):'']);
+        return array_merge($a,['personality'=>$tag!==''?preg_replace('/^Is/','',basename(str_replace('.','/',$tag))):'']);
     }
     return $a;
 }
