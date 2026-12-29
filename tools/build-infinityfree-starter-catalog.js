@@ -1,0 +1,30 @@
+'use strict';
+// Run from repository root: node tools/build-infinityfree-starter-catalog.js
+// Produces the compact, verified subset needed by the PHP starter-profile port.
+const fs = require('fs');
+const path = require('path');
+const game = require('../src/util/gameData');
+const starter = require('../src/util/starter');
+const ids = new Set([
+  'Quest.homebaseonboarding','Quest.outpostquest_t1_l1',
+  ...starter.kStarterSchematics,
+  'Resource.wooditemdata','Resource.stoneitemdata','Resource.metalitemdata',
+  'Ammo.ammodatabulletslight','Ammo.ammodatabulletsmedium','Ammo.ammodatabulletsheavy',
+  'Ammo.ammodatashells','Ammo.ammodataenergycell'
+]);
+for (const item of game.getAllItems('MyFortBuilding')) ids.add(item.templateId);
+for (const item of game.getAllItems('Resource')) ids.add(item.templateId);
+for (const item of game.getAllItems('ItemData')) {
+  if (/^ItemData\\.(Wall|Floor|Stairs|Roof|Cone)_/.test(item.templateId) &&
+      /_T01$/i.test(item.templateId)) ids.add(item.templateId);
+}
+const items = {};
+for (const id of [...ids].sort()) {
+  const item = game.getItem(id);
+  if (item) items[id] = { type: item.Type, name: item.Name, maxStackSize: item.MaxStackSize ?? null,
+    properties: item.Properties ?? {} };
+}
+const output = path.join(__dirname, '../infinityfree/data/starter_catalog.json');
+fs.mkdirSync(path.dirname(output), {recursive:true});
+fs.writeFileSync(output, JSON.stringify({version:1,items}, null, 2)+'\\n');
+console.log('Wrote '+Object.keys(items).length+' verified definitions to '+output);
