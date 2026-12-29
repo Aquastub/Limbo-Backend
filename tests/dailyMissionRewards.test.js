@@ -131,14 +131,10 @@ test("standard mission map styles rotate once per UTC day without changing missi
 
     assert.equal(rotatedTheater.tiles[mission.tileIndex].zoneTheme, firstStyle);
     assert.equal(JSON.stringify(mission), originalMission, "source mission data must not be mutated");
-    assert.equal(mission.missionGuid, rotated.missions.find((entry) =>
+    const rotatedMission = rotated.missions.find((entry) =>
         entry.theaterId === missionTheater.theaterId
-    ).availableMissions.find((entry) => entry.missionGuid === mission.missionGuid).missionGuid);
-    assert.equal(
-        mission.missionGenerator,
-        rotated.missions.find((entry) => entry.theaterId === missionTheater.theaterId)
-            .availableMissions.find((entry) => entry.missionGuid === mission.missionGuid).missionGenerator
-    );
+    ).availableMissions.find((entry) => entry.missionGuid === mission.missionGuid);
+    assert.deepEqual(rotatedMission, mission, "mission identity, objective, difficulty, and rewards must stay unchanged");
 });
 
 test("daily mission map rotation cycles through only authored standard themes", () => {
