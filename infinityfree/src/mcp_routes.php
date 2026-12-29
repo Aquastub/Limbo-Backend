@@ -121,7 +121,8 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             $persistent=[];
             foreach(($definition['properties']['Rewards']??[]) as $reward) {
                 $object=(string)($reward['ItemDefinition']['ObjectName']??'');
-                $name=$object!==''&&str_contains($object,"'")?explode("'",$object)[1]:basename(str_replace('.','/',(string)($reward['ItemDefinition']??'')));
+                $raw=(string)($reward['ItemDefinition']??'');
+                $name=$object!==''&&str_contains($object,"'")?explode("'",$object)[1]:(explode('.',$raw,2)[1]??basename(str_replace('.','/',$raw)));
                 $rewardTemplate=null;
                 foreach(starter_catalog() as $candidateId=>$candidate) if(strcasecmp((string)($candidate['name']??''),$name)===0) { $rewardTemplate=$candidateId; break; }
                 if(!$rewardTemplate) continue;
