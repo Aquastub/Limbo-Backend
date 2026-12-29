@@ -51,5 +51,5 @@ for (const id of [...ids].sort()) {
 const output = path.join(__dirname, '../infinityfree/data/starter_catalog.json');
 fs.mkdirSync(path.dirname(output), {recursive:true});
 const xpTable = game.getTable('XPAccountItemLevels');
-fs.writeFileSync(output, JSON.stringify({version:1,items,tables:{XPAccountItemLevels:xpTable?.Rows || {}}}, null, 2)+'\\n');
+fs.writeFileSync(output, JSON.stringify({version:1,items,tables:{XPAccountItemLevels:xpTable?.Rows || {}}}, null, 2)+'\n');
 console.log('Wrote '+Object.keys(items).length+' verified definitions to '+output);
