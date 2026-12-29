@@ -53,5 +53,15 @@ for (const id of [...ids].sort()) {
 const output = path.join(__dirname, '../infinityfree/data/starter_catalog.json');
 fs.mkdirSync(path.dirname(output), {recursive:true});
 const xpTable = game.getTable('XPAccountItemLevels');
-fs.writeFileSync(output, JSON.stringify({version:1,items,tables:{XPAccountItemLevels:xpTable?.Rows || {},XPAccountItemRewards:game.getTable('XPAccountItemRewards')?.Rows || {},XPHeroLevels:game.getTable('XPHeroLevels')?.Rows || {},MyFortBuildingUpgrades:game.getTable('MyFortBuildingUpgrades')?.Rows || {}}}, null, 2)+'\n');
+const dailyRewards = game.getTable('DailyRewards');
+for (const reward of Object.values(dailyRewards?.Rows || {})) {
+  const definition = reward?.ItemDefinition ? game.getItem(reward.ItemDefinition) : null;
+  if (definition) ids.add(definition.templateId);
+}
+// Rebuild item map after including DailyRewards definitions.
+for (const id of [...ids]) {
+  const item = game.getItem(id);
+  if (item) items[id] = { type: item.Type, name: item.Name, maxStackSize: item.MaxStackSize ?? null, properties: item.Properties ?? {} };
+}
+fs.writeFileSync(output, JSON.stringify({version:1,items,tables:{XPAccountItemLevels:xpTable?.Rows || {},XPAccountItemRewards:game.getTable('XPAccountItemRewards')?.Rows || {},XPHeroLevels:game.getTable('XPHeroLevels')?.Rows || {},MyFortBuildingUpgrades:game.getTable('MyFortBuildingUpgrades')?.Rows || {},DailyRewards:dailyRewards?.Rows || {}}}, null, 2)+'\n');
 console.log('Wrote '+Object.keys(items).length+' verified definitions to '+output);
