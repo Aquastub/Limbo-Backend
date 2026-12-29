@@ -2,10 +2,6 @@
 declare(strict_types=1);
 require_once __DIR__.'/profiles.php';
 
-function mcp_error(string $message,int $status=400): never {
-    json_response(['errorCode'=>'errors.fortify.mcp.operation_failed','errorMessage'=>$message,
-      'messageVars'=>[],'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],$status);
-}
 function mcp_item_change(array &$profile,string $id,string $attribute,mixed $value,array &$changes): void {
     $profile['items'][$id]['attributes'][$attribute]=$value;
     $changes[]=['changeType'=>'itemAttrChanged','itemId'=>$id,'attributeName'=>$attribute,'attributeValue'=>$value];
@@ -14,49 +10,140 @@ function mcp_stat_change(array &$profile,string $key,mixed $value,array &$change
     $profile['stats']['attributes'][$key]=$value;
     $changes[]=['changeType'=>'statModified','statName'=>$key,'statValue'=>$value];
 }
-
+function mcp_add_quantity(array &$profile,string $template,int $quantity,array &$changes): ?string {
+    if($quantity<=0 || !starter_has($template)) return null;
+    $definition=starter_catalog()[$template];
+    $prefix=explode('.',$template,2)[0];
+    $max=(int)($definition['maxStackSize']??0);
+    if($max<=0 || in_array($prefix,['AccountResource','Token','Resource','Currency','Ammo'],true)) $max=PHP_INT_MAX;
+    $attributes=starter_attributes($template);
+    $remaining=$quantity; $last=null;
+    foreach($profile['items'] as $id=>&$item) {
+        if(strcasecmp((string)($item['templateId']??''),$template)!==0) continue;
+        $current=(int)($item['quantity']??0);
+        if($current >= $max) continue;
+        $item['quantity']=$current+min($remaining,$max-$current);
+        $remaining-=$item['quantity']-$current; $last=$id;
+        $changes[]=['changeType'=>'itemQuantityChanged','itemId'=>$id,'quantity'=>$item['quantity']];
+        if($remaining<=0) break;
+    }
+    unset($item);
+    while($remaining>0) {
+        $id=starter_guid(); $stack=min($remaining,$max);
+        $profile['items'][$id]=['templateId'=>$template,'attributes'=>$attributes,'quantity'=>$stack];
+        $changes[]=['changeType'=>'itemAdded','itemId'=>$id,'item'=>$profile['items'][$id]];
+        $remaining-=$stack; $last=$id;
+    }
+    return $last;
+}
+function mcp_complete_quest(array &$profile,string $id,array &$changes): bool {
+    $item=$profile['items'][$id]??null;
+    if(!$item || !str_starts_with((string)$item['templateId'],'Quest.')) return false;
+    if(strtolower((string)($item['attributes']['quest_state']??''))!=='active') return false;
+    $definition=starter_catalog()[$item['templateId']]??null;
+    $objectives=$definition['properties']['Objectives']??[];
+    if(!is_array($objectives)||!count($objectives)) return false;
+    foreach($objectives as $objective) {
+        $stat=strtolower((string)($objective['ObjectiveStatHandle']['RowName']??''));
+        if($stat==='') return false;
+        $key='completion_'.$stat;
+        $target=(int)($objective['Count']??0);
+        if((int)($item['attributes'][$key]??0)<$target) return false;
+    }
+    foreach(['state','quest_state'] as $key) mcp_item_change($profile,$id,$key,'Completed',$changes);
+    mcp_item_change($profile,$id,'last_state_change_time',gmdate('Y-m-d\\TH:i:s.000\\Z'),$changes);
+    mcp_item_change($profile,$id,'bAllObjectivesComplete',true,$changes);
+    return true;
+}
+function mcp_sync_outposts(array &$profile): void {
+    $levels=&$profile['stats']['attributes']['limbo_outposts'];
+    if(!is_array($levels)) $levels=[];
+    foreach([1,2,3,4] as $n) {
+        $best=(int)($levels[$n]['Outpost_StormShield']??0);
+        foreach($profile['items'] as $item) {
+            if(!preg_match('/^Quest\\.outpostquest_t'. $n .'_l(\\d+)$/i',(string)($item['templateId']??''),$m)) continue;
+            $state=strtolower((string)($item['attributes']['quest_state']??$item['attributes']['state']??''));
+            if(in_array($state,['completed','claimed'],true)) $best=max($best,(int)$m[1]);
+        }
+        if($best>0) $levels[$n]['Outpost_StormShield']=$best;
+    }
+}
 if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32})/client/([A-Za-z0-9_]+)$#i',$path,$m)) {
     $user=authenticate($pdo,$config); if(!$user) json_response(['error'=>'invalid_token'],401);
     if(strtolower($m[1])!==strtolower($user['account_id'])) json_response(['error'=>'no_access'],403);
-    $profileId=(string)($_GET['profileId']??'');
-    if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
+    $profileId=(string)($_GET['profileId']??''); if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
     $operation=$m[2];
-    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta'];
-    if(!in_array($operation,$allowed,true)) json_response(['errorCode'=>'errors.fortify.mcp.operation_not_implemented',
-      'errorMessage'=>"Operation {$operation} is not implemented on this server.",'messageVars'=>[$operation],
-      'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],501);
+    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward'];
+    if(!in_array($operation,$allowed,true)) json_response(['errorCode'=>'errors.fortify.mcp.operation_not_implemented','errorMessage'=>"Operation {$operation} is not implemented on this server.",'messageVars'=>[$operation],'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],501);
     $pdo->beginTransaction();
     try {
         $profile=profile_get($pdo,$user['account_id'],$profileId);
         if(!$profile) { $pdo->rollBack(); json_response(['error'=>'profile_id_not_found'],404); }
-        $base=(int)($profile['rvn']??0); $changes=[]; $body=$body??[];
+        $base=(int)($profile['rvn']??0); $changes=[]; $notifications=[];
         if($operation==='MarkItemSeen') {
-            $ids=$body['itemIds']??null;
-            if(!is_array($ids)) { $pdo->rollBack(); json_response(['error'=>'missing_item_ids'],400); }
-            foreach($ids as $id) if(is_string($id) && isset($profile['items'][$id]['attributes'])) {
-                mcp_item_change($profile,$id,'item_seen',true,$changes);
-                mcp_item_change($profile,$id,'bItemSeen',1,$changes);
+            if(!is_array($body['itemIds']??null)) { $pdo->rollBack(); json_response(['error'=>'missing_item_ids'],400); }
+            foreach($body['itemIds'] as $id) if(is_string($id)&&isset($profile['items'][$id]['attributes'])) {
+                mcp_item_change($profile,$id,'item_seen',true,$changes); mcp_item_change($profile,$id,'bItemSeen',1,$changes);
             }
         } elseif($operation==='SetDefaultHero') {
             $id=$body['defaultHeroId']??'';
-            if(!is_string($id)||!str_starts_with((string)($profile['items'][$id]['templateId']??''),'Hero.')) {
-                $pdo->rollBack(); json_response(['error'=>'invalid_hero_id'],400);
-            }
+            if(!is_string($id)||!str_starts_with((string)($profile['items'][$id]['templateId']??''),'Hero.')) { $pdo->rollBack(); json_response(['error'=>'invalid_hero_id'],400); }
             mcp_stat_change($profile,'defaultHeroId',$id,$changes);
         } elseif($operation==='SetHomebaseMeta') {
-            mcp_stat_change($profile,'homebase',[
-              'townName'=>is_string($body['townName']??null)?substr($body['townName'],0,64):'Homebase',
-              'flagPattern'=>max(0,(int)($body['flagPattern']??0)),
-              'flagColor'=>max(0,(int)($body['flagColor']??0))
-            ],$changes);
+            mcp_stat_change($profile,'homebase',['townName'=>is_string($body['townName']??null)?substr($body['townName'],0,64):'Homebase','flagPattern'=>max(0,(int)($body['flagPattern']??0)),'flagColor'=>max(0,(int)($body['flagColor']??0))],$changes);
+        } elseif($operation==='UpdateQuestClientObjectives') {
+            foreach(($body['advance']??[]) as $entry) {
+                $stat=strtolower((string)($entry['statName']??'')); $count=(int)($entry['count']??0);
+                if($stat===''||$count<=0) continue;
+                foreach($profile['items'] as $id=>&$quest) {
+                    if(!str_starts_with((string)($quest['templateId']??''),'Quest.')||strtolower((string)($quest['attributes']['quest_state']??''))!=='active') continue;
+                    $def=starter_catalog()[$quest['templateId']]??null;
+                    foreach(($def['properties']['Objectives']??[]) as $objective) {
+                        $primary=strtolower((string)($objective['ObjectiveStatHandle']['RowName']??''));
+                        $alts=array_map(fn($x)=>strtolower((string)($x['RowName']??'')),$objective['AlternativeStatHandles']??[]);
+                        if($stat!==$primary&&!in_array($stat,$alts,true)) continue;
+                        $key='completion_'.$primary; $next=min((int)($objective['Count']??0),(int)($quest['attributes'][$key]??0)+$count);
+                        if($next>(int)($quest['attributes'][$key]??0)) mcp_item_change($profile,$id,$key,$next,$changes);
+                    }
+                }
+                unset($quest);
+            }
+            foreach(array_keys($profile['items']) as $id) mcp_complete_quest($profile,$id,$changes);
+            mcp_sync_outposts($profile);
+        } elseif($operation==='ClaimQuestReward') {
+            $id=$body['questId']??'';
+            $quest=$profile['items'][$id]??null;
+            if(!$quest) { $pdo->rollBack(); json_response(['error'=>'invalid_quest_id'],400); }
+            if(($quest['attributes']['quest_state']??'')!=='Completed') { $pdo->rollBack(); json_response(['error'=>'quest_not_completed'],400); }
+            $template=(string)$quest['templateId']; $definition=starter_catalog()[$template]??null;
+            if(!$definition) { $pdo->rollBack(); json_response(['error'=>'invalid_quest_template'],400); }
+            mcp_item_change($profile,$id,'quest_state','Claimed',$changes); mcp_item_change($profile,$id,'state','Claimed',$changes);
+            $persistent=[];
+            foreach(($definition['properties']['Rewards']??[]) as $reward) {
+                $object=(string)($reward['ItemDefinition']['ObjectName']??'');
+                $name=$object!==''&&str_contains($object,"'")?explode("'",$object)[1]:basename(str_replace('.','/',(string)($reward['ItemDefinition']??'')));
+                $rewardTemplate=null;
+                foreach(starter_catalog() as $candidateId=>$candidate) if(strcasecmp((string)($candidate['name']??''),$name)===0) { $rewardTemplate=$candidateId; break; }
+                if(!$rewardTemplate) continue;
+                $qty=max(1,(int)($reward['Quantity']??1));
+                if(str_starts_with($rewardTemplate,'Quest.')) {
+                    $exists=false; foreach($profile['items'] as $owned) if(($owned['templateId']??'')===$rewardTemplate) {$exists=true;break;}
+                    if(!$exists) { $new=starter_guid(); $profile['items'][$new]=['templateId'=>$rewardTemplate,'attributes'=>starter_attributes($rewardTemplate),'quantity'=>1]; $changes[]=['changeType'=>'itemAdded','itemId'=>$new,'item'=>$profile['items'][$new]]; }
+                } else {
+                    $rewardId=mcp_add_quantity($profile,$rewardTemplate,$qty,$changes);
+                    if($rewardId) $persistent[]=['itemGuid'=>$rewardId,'itemType'=>$rewardTemplate,'quantity'=>$qty,'attributes'=>$profile['items'][$rewardId]['attributes']];
+                }
+            }
+            $notifications[]=['client_request_id'=>'','questId'=>$template,'loot'=>['persistentItems'=>$persistent,'worldItems'=>[],'tierGroupName'=>explode('.',$template,2)[1]??$template],'primary'=>true,'type'=>'questClaim'];
+            mcp_sync_outposts($profile);
         }
         if($changes) profile_save($pdo,$profile);
         $pdo->commit();
         $revision=(int)($profile['rvn']??$base);
         if((int)($_GET['rvn']??-1)!==$base) $changes=[['changeType'=>'fullProfileUpdate','profile'=>$profile]];
-        json_response(['profileRevision'=>$revision,'profileId'=>$profileId,'profileChangesBaseRevision'=>$base,
-          'profileChanges'=>$changes,'profileCommandRevision'=>(int)($profile['commandRevision']??0),
-          'serverTime'=>gmdate('c'),'responseVersion'=>1]);
+        $response=['profileRevision'=>$revision,'profileId'=>$profileId,'profileChangesBaseRevision'=>$base,'profileChanges'=>$changes,'profileCommandRevision'=>(int)($profile['commandRevision']??0),'serverTime'=>gmdate('c'),'responseVersion'=>1];
+        if($notifications) $response['notifications']=$notifications;
+        json_response($response);
     } catch(Throwable $e) {
         if($pdo->inTransaction()) $pdo->rollBack();
         json_response(['error'=>'internal_server_error'],500);
