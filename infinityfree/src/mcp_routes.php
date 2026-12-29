@@ -116,7 +116,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
     if(strtolower($m[1])!==strtolower($user['account_id'])) json_response(['error'=>'no_access'],403);
     $profileId=(string)($_GET['profileId']??''); if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
     $operation=$m[2];
-    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero','AssignWorkerToBuilding','CreateBuilding','UpgradeBuilding','UpgradeWorker','CreateHero','DeleteHero','SetHeroAbilities','SetModeLoadout','SetHeroModeLoadout'];
+    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero','AssignWorkerToBuilding','CreateBuilding','UpgradeBuilding','UpgradeWorker','CreateHero','DeleteHero','SetHeroAbilities','SetModeLoadout','SetHeroModeLoadout','ClaimLoginReward','QuestLogin','MarkNewQuestNotificationSent'];
     if(!in_array($operation,$allowed,true)) json_response(['errorCode'=>'errors.fortify.mcp.operation_not_implemented','errorMessage'=>"Operation {$operation} is not implemented on this server.",'messageVars'=>[$operation],'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],501);
     $pdo->beginTransaction();
     try {
@@ -257,6 +257,33 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             foreach($fields as $input=>$attribute) if(array_key_exists($input,$body)) {
                 if(!is_array($body[$input])) { $pdo->rollBack(); json_response(['error'=>'invalid_hero_abilities'],400); }
                 mcp_item_change($profile,$id,$attribute,$body[$input],$changes);
+            }
+        } elseif($operation==='ClaimLoginReward') {
+            $login=$profile['stats']['attributes']['login_reward']??['next_level'=>0,'last_claim_time'=>null];
+            $level=(int)($login['next_level']??0);
+            if($level<0||$level>335) $level=0;
+            $last=(string)($login['last_claim_time']??'');
+            if($last!==''&&substr($last,0,10)===gmdate('Y-m-d')) { $pdo->rollBack(); json_response(['error'=>'already_claimed_daily_reward'],400); }
+            $data=json_decode((string)file_get_contents(dirname(__DIR__).'/data/starter_catalog.json'),true);
+            $reward=$data['tables']['DailyRewards'][(string)$level]??null;
+            if(!is_array($reward)) { $pdo->rollBack(); json_response(['error'=>'missing_daily_reward'],400); }
+            $raw=$reward['ItemDefinition']??null; $template=null;
+            if(is_string($raw)) {
+                foreach(starter_catalog() as $candidateId=>$definition) if(strcasecmp((string)($definition['name']??''),$raw)===0||strcasecmp($candidateId,$raw)===0) {$template=$candidateId;break;}
+            }
+            $quantity=(int)($reward['ItemCount']??0);
+            if($template===null||$quantity<=0) { $pdo->rollBack(); json_response(['error'=>'missing_daily_reward_item'],400); }
+            $login['next_level']=$level+1; $login['last_claim_time']=gmdate('Y-m-d\\TH:i:s.000\\Z');
+            mcp_add_quantity($profile,$template,$quantity,$changes);
+            mcp_stat_change($profile,'login_reward',$login,$changes);
+        } elseif($operation==='QuestLogin') {
+            mcp_sync_outposts($profile);
+            foreach(array_keys($profile['items']) as $questId) mcp_complete_quest($profile,$questId,$changes);
+        } elseif($operation==='MarkNewQuestNotificationSent') {
+            $ids=$body['itemIds']??null;
+            if(!is_array($ids)) { $pdo->rollBack(); json_response(['error'=>'missing_item_ids'],400); }
+            foreach($ids as $id) if(is_string($id)&&str_starts_with((string)($profile['items'][$id]['templateId']??''),'Quest.')) {
+                mcp_item_change($profile,$id,'bSentNewNotification',true,$changes);
             }
         } elseif($operation==='SetModeLoadout'||$operation==='SetHeroModeLoadout') {
             $readField=static function(mixed $value,string $name): mixed {
