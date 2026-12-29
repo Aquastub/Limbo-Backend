@@ -1,0 +1,28 @@
+name: InfinityFree PHP syntax
+
+on:
+  push:
+    branches:
+      - port/fortress-full-feature-set
+    paths:
+      - "infinityfree/**/*.php"
+      - ".github/workflows/infinityfree-php-lint.yml"
+  pull_request:
+    paths:
+      - "infinityfree/**/*.php"
+      - ".github/workflows/infinityfree-php-lint.yml"
+
+jobs:
+  php-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+      - name: Check PHP syntax
+        shell: bash
+        run: |
+          find infinityfree -type f -name "*.php" -print0 | while IFS= read -r -d '' file; do
+            php -l "$file"
+          done
