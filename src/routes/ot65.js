@@ -509,7 +509,11 @@ const kOreTiers = {
 };
 
 const kCrystalTiers = {
-    shadowshard: "05",function profileItemOf(itemType) {
+    shadowshard: "05",
+    sunbeam: "06",
+};
+
+function profileItemOf(itemType) {
     const normalized = canonicalRewardItemType(itemType, null);
     const [type, name] = String(normalized || itemType || "").split(":");
 
