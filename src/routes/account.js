@@ -1,6 +1,7 @@
 const UserModel = require('../model/user');
 const ProfileModel = require('../model/profile');
 const { verifyToken } = require('../util/middleware');
+const { advertisedHeroSlots } = require('../util/heroSlots47');
 
 module.exports = (app) => {
     app.get('/account/api/accounts/:accountId/metadata', (req, res) => {
@@ -57,7 +58,7 @@ module.exports = (app) => {
                 flagPattern: 0,
                 flagColor: 0,
             },
-            extraHeroSlots: 0,
+            extraHeroSlots: advertisedHeroSlots(profile.items),
             level: profile.stats.attributes.level || 1,
             levelXp: profile.stats.attributes.xp || 0,
             buildings: {},

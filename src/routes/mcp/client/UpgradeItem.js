@@ -1,4 +1,4 @@
-const { getItem, generateAttributes, getTable } = require("../../../util/gameData");
+const { getItem, getTable } = require("../../../util/gameData");
 const ProfileWrapper = require("../../../util/ProfileWrapper");
 const XPAccountItemLevels = getTable("XPAccountItemLevels");
 
@@ -21,14 +21,17 @@ module.exports = {
         const Row = XPAccountItemLevels.Rows[RowName];
         if (!Row) return res.status(400).json({ error: "invalid_row" });
 
-        const requiredSchematicXP = Row.Keys[targetItem.attributes.level - 1];
-        if (!requiredSchematicXP) return res.status(400).json({ error: "invalid_required_xp" });
+        const level = targetItem.attributes?.level;
+        const maxLevel = itemInfo.Properties?.MaxLevel;
+        if (!Number.isSafeInteger(level) || level < 1 || !Number.isSafeInteger(maxLevel) || level >= maxLevel) return res.status(400).json({ error: "max_or_invalid_level" });
+        const requiredSchematicXP = Row.Keys.find(key => key.Time === level);
+        if (!Number.isSafeInteger(requiredSchematicXP?.Value) || requiredSchematicXP.Value <= 0) return res.status(400).json({ error: "invalid_required_xp" });
         
         const schematicXp = profileWrapper.getQuantity("AccountResource.schematicxp");
         if (schematicXp < requiredSchematicXP.Value) return res.status(400).json({ error: "insufficient_schematic_xp" });
 
         profileWrapper.removeQuantity("AccountResource.schematicxp", requiredSchematicXP.Value, req.mcp.profileChanges);
-        profileWrapper.updateAttribute(targetItemId, "level", targetItem.attributes.level + 1, req.mcp.profileChanges);
+        profileWrapper.updateAttribute(targetItemId, "level", level + 1, req.mcp.profileChanges);
 
         await profile.save();
     }

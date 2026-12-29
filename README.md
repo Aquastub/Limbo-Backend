@@ -18,8 +18,7 @@ This is the backend for [Limbo](https://github.com/ArielS-gif/Limbo). It's based
 2. Start it with Limbo's `Play Limbo.bat`. The first time, it installs Node.js if it's missing, runs `npm install` and
    makes a `.env`.
 
-To run it without Limbo: install [Node.js](https://nodejs.org), run `npm install`, copy `.env.example` to `.env` and
-fill it in (`PORT=3551` and any long random `JWT_SECRET`), then run `node index.js`.
+To run the backend by itself on Windows, double-click `NodeServer.bat`. It checks for Node.js 18+, creates a private `.env` with a random JWT secret on first launch, installs dependencies if needed, and starts the server. Keep its window open while playing.\n\nTo run it manually: install [Node.js](https://nodejs.org), run `npm install`, copy `.env.example` to `.env` and\nfill it in (`PORT=3551` and any long random `JWT_SECRET`), then run `npm start`.
 
 Accounts are saved in the `data` folder. Delete it to start over.
 

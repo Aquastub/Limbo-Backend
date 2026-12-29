@@ -12,7 +12,7 @@ const { generateAttributes } = require("./gameData");
 // In the order they come: finishing the first outpost's quest gives the one after it (and the outpost's next quests).
 const kOnboarding = ["Quest.homebaseonboarding", "Quest.outpostquest_t1_l1", "Quest.homebaseonboardingafteroutpost"];
 
-// The four heroes of this build, as the tutorial's recruit step makes them (level 20).
+// The tutorial recruits the four hero classes, but Limbo keeps every newly recruited hero at level 1.
 const kHeroes = [
     { templateId: "Hero.class_commando", name: "Sam \"Ace\" Torres", gender: 1 },
     { templateId: "Hero.class_constructor", name: "Maya \"Rivet\" Brooks", gender: 2 },
@@ -40,9 +40,7 @@ function claim(profile, templateId) {
     const wrapper = new ProfileWrapper(profile);
     const quest = wrapper.findTemplateId(templateId);
     if (!quest || quest.value.attributes.quest_state === "Claimed") return;
-    completeQuest(profile, templateId);
-    wrapper.updateAttribute(quest.key, "quest_state", "Claimed");
-    wrapper.updateAttribute(quest.key, "state", "Claimed");
+    completeQuest(profile, templateId, [], { autoClaim: true });
 }
 
 // What finishing the tutorial leaves: its quests claimed (with the first outpost's rewards and next quests), a named
@@ -64,7 +62,7 @@ function skip(profile, username) {
             continue;
         }
         const attributes = generateAttributes(hero.templateId);
-        Object.assign(attributes, { hero_name: hero.name, gender: hero.gender, mode_loadouts: [] });
+        Object.assign(attributes, { hero_name: hero.name, gender: hero.gender, level: 1, mode_loadouts: [] });
         const key = wrapper.addItem({ templateId: hero.templateId, attributes, quantity: 1 });
         if (hero.templateId === "Hero.class_commando") commando = key;
     }

@@ -23,6 +23,7 @@ module.exports = {
         profileWrapper.updateAttribute(questId, "state", "Claimed", req.mcp.profileChanges);
         
         profile.markModified(`items.${questId}.attributes`);
+        changed = true; // claiming an empty-reward quest still has to persist its Claimed state
 
         const notification = {
             client_request_id: "",
@@ -36,7 +37,7 @@ module.exports = {
             type: "questClaim"
         }
 
-        for (const reward of questData.Properties.Rewards) {
+        for (const reward of questData.Properties?.Rewards || []) {
             const { ItemDefinition, Quantity } = reward;
             const item = getItem(ItemDefinition.split(".")[1]);
             if (!item) {
@@ -65,6 +66,7 @@ module.exports = {
 
         req.mcp.notifications = [notification];
 
-        if (changed) await profile.save();
+        const shieldChanged = require("../../../util/outposts").syncCompletedOutposts(profile);
+        if (changed || shieldChanged) await profile.save();
     }
 };

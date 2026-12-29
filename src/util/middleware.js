@@ -14,6 +14,7 @@ async function verifyToken(req, res, next) {
         req.user = await UserModel.findOne({ accountId: decodedToken.sub }).lean();
         if (!req.user) throw new Error("Invalid user. User");
 
+        require("./localSession").remember(req);
         next();
     } catch (err) {
         console.log(err);
@@ -34,9 +35,9 @@ async function verifyClient(req, res, next) {
         const decodedToken = jwt.verify(token, process.env.JWT_SECRET);
         if (!decodedToken) throw new Error("Invalid token.");
 
-        const accessToken = await getTokenByToken(`eg1~${token}`);
-        const clientToken = await getTokenByToken(`eg1~${token}`);
-        if (!accessToken && !clientToken) throw new Error("Invalid token.");
+        const accessToken = await getTokenByToken(`eg1~${token}`)
+            || await getTokenByToken(`eg1~${token}`);
+        if (!accessToken) throw new Error("Invalid token.");
 
         next();
     } catch (err) {

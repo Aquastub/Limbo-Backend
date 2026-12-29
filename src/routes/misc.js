@@ -22,7 +22,9 @@ const generatorPath = (name) => `/Game/World/MissionGens/MissionGen_${name}.Miss
     const served = {};
     for (const theater of worldInfo.missions || []) {
         for (const mission of theater.availableMissions || []) {
-            const name = (mission.missionGenerator || "").split(".").pop().replace(/^MissionGen_|_C$/g, "");
+            const sourceGenerator = mission.sourceMissionGenerator || mission.missionGenerator || "";
+            const name = sourceGenerator.split(".").pop().replace(/^MissionGen_|_C$/g, "");
+            if (!mission.sourceMissionGenerator) mission.sourceMissionGenerator = sourceGenerator;
             if (kClientGenerators.has(name)) continue;
             const nearest = (kNearestGenerator.find(([pattern]) => pattern.test(name)) || [null, "1Gate"])[1];
             mission.missionGenerator = generatorPath(nearest);
@@ -32,68 +34,116 @@ const generatorPath = (name) => `/Game/World/MissionGens/MissionGen_${name}.Miss
     const count = Object.values(served).reduce((a, b) => a + b, 0);
     if (count) console.log(`[OT6.5] ${count} mission(s) served with a generator this client has: ${Object.entries(served).map(([k, n]) => `${k} x${n}`).join(", ")}`);
 }
-// Limbo: no tile waits on anything (a few wait on outpost quests); the power locks go with the fully built homebase
-// (util/homebase.js).
-for (const theater of worldInfo.theaters || []) {
-    for (const tile of theater.tiles || []) {
-        tile.requirements = {
-            ...tile.requirements,
-            commanderLevel: 0, personalPowerRating: 0, partyPowerRating: 0,
-            activeQuestDefinition: "None", questDefinition: "None", itemDefinition: "None",
-            objectiveStatHandle: { dataTable: "None", rowName: "None" },
-        };
-    }
-}
+const {displayedRewards} = require('../util/dailyMissionRewards');
+const {dailyMapStyleForMission, rotateDailyMapStyles} = require('../util/dailyMapRotation');
+const {getItem} = require('../util/gameData');
 
+// Resolve exactly what the OT6.5 client will be sent. Card-pack identifiers
+// must resolve to definitions in this build or the native Rewards panel may
+// silently render an empty list.
+function inspectMissionRewards(rewards) {
+    return (rewards?.items || []).map((reward) => {
+        const templateId = String(reward.itemType || '').replace(':', '.');
+        const definition = getItem(templateId);
+        return {
+            itemType: reward.itemType,
+            quantity: reward.quantity,
+            resolved: !!definition,
+            templateId: definition?.templateId || null,
+            definitionType: definition?.Type || null
+        };
+    });
+}
+require('../util/regionAccess').applyRequirements(worldInfo);
 module.exports = (app) => {
     app.get('/fortnite/api/game/v2/world/info', (req, res) => {
         res.writeHead(200, { "Content-Type": "application/json" });
-        const dailyWorldInfo = JSON.parse(JSON.stringify(worldInfo));
-        for (const theater of dailyWorldInfo.missions || []) {
-            for (const mission of theater.availableMissions || []) {
-                mission.missionRewards = {
-                    tierGroupName: mission.missionRewards?.tierGroupName || "Mission_Select_T01",
-                    items: [dailyMissionReward(mission, theater.theaterId)],
-                };
-            }
-        }
-        res.write(JSON.stringify(dailyWorldInfo));
+        const now = new Date();
+        const rotated = rotateDailyMapStyles(worldInfo, now);
+        const shown = {...rotated,missions:worldInfo.missions.map(t=>({...t,availableMissions:t.availableMissions.map(m=>({...m,missionRewards:displayedRewards(m,t.theaterId,now)}))}))};
+        const missionRows = shown.missions.flatMap(t => t.availableMissions.map(m => ({
+            theaterId: t.theaterId,
+            missionGuid: m.missionGuid,
+            missionGenerator: m.missionGenerator,
+            sourceMissionGenerator: m.sourceMissionGenerator || null,
+            difficultyRow: m.missionDifficultyInfo?.rowName || null,
+            tierGroupName: m.missionRewards?.tierGroupName || null,
+            zoneThemeClass: shown.theaters.find((entry) => entry.uniqueId === t.theaterId)?.tiles?.[m.tileIndex]?.zoneTheme || null,
+            rewards: inspectMissionRewards(m.missionRewards)
+        })));
+        const unresolved = missionRows.flatMap(m => m.rewards.filter(r => !r.resolved).map(r => ({
+            theaterId: m.theaterId, missionGuid: m.missionGuid,
+            missionGenerator: m.missionGenerator, tierGroupName: m.tierGroupName,
+            itemType: r.itemType, quantity: r.quantity
+        })));
+        console.log('[OT6.5] world/info reward audit:', {
+            missions: missionRows.length,
+            rewardEntries: missionRows.reduce((n, m) => n + m.rewards.length, 0),
+            unresolvedDefinitions: unresolved.length,
+            unresolvedSample: unresolved.slice(0, 20),
+            deliverTheGoods: missionRows.filter(m => /DeliverTheGoods/i.test((m.sourceMissionGenerator || '') + ' ' + m.missionGenerator))
+        });
+        res.write(JSON.stringify(shown));
         res.end();
     });
 
     app.post('/fortnite/api/game/v2/world/validate', (req, res) => {
-        const { theaterId, theaterMissionId, zoneThemeClass, worldId } = req.body;
+        const { theaterId, theaterMissionId, zoneThemeClass, worldId } = req.body || {};
+        const trace = { theaterId: theaterId || null, theaterMissionId: theaterMissionId || null, zoneThemeClass: zoneThemeClass || null, worldId: worldId || null };
 
-        if (!theaterId || !theaterMissionId || !zoneThemeClass) return res.status(400).end();
+        if (!theaterId || !theaterMissionId) {
+            console.warn('[OT6.5] world/validate rejected: missing required mission fields', trace);
+            return res.status(400).end();
+        }
         const theater = worldInfo.missions.find((theater) => theater.theaterId === theaterId);
-        if (!theater) return res.status(404).end();
+        if (!theater) {
+            console.warn('[OT6.5] world/validate rejected: unknown theater', trace);
+            return res.status(404).end();
+        }
 
         const mission = theater.availableMissions.find((mission) => mission.missionGuid === theaterMissionId);
-        if (!mission) return res.status(404).end();
+        if (!mission) {
+            console.warn('[OT6.5] world/validate rejected: mission not found in theater', trace);
+            return res.status(404).end();
+        }
 
-        const missionRewardItems = [dailyMissionReward(mission, theaterId)];
-        const alerts = (worldInfo.missionAlerts || []).find((entry) => entry.theaterId === theaterId);
-        const alert = alerts && (alerts.availableMissionAlerts || []).find((entry) => entry.tileIndex === mission.tileIndex);
-        if (alert) missionRewardItems.push(...(alert.missionAlertRewards?.items || []));
+        const mapTheater = worldInfo.theaters.find((entry) => entry.uniqueId === theaterId);
+        const authoredZoneTheme = mapTheater?.tiles?.[mission.tileIndex]?.zoneTheme || null;
+        const dailyZoneTheme = dailyMapStyleForMission(mapTheater, mission);
+        const selectedZoneTheme = dailyZoneTheme || zoneThemeClass || authoredZoneTheme;
+        if (!selectedZoneTheme) {
+            console.warn('[OT6.5] world/validate rejected: no zone theme resolved', trace);
+            return res.status(400).end();
+        }
 
         const missionData = {
             worldId,
             theaterId,
             theaterMissionId,
-            zoneThemeClass,
-            missionRewards: { tierGroupName: mission.missionRewards?.tierGroupName || "Mission_Select_T01", items: missionRewardItems },
+            zoneThemeClass: selectedZoneTheme,
+            missionRewards: displayedRewards(mission,theaterId),
             missionGenerator: mission.missionGenerator,
             zoneDifficultyInfo: mission.missionDifficultyInfo,
             tileIndex: mission.tileIndex,
             zoneModifiers: []
         };
 
+        console.log('[OT6.5] world/validate accepted:', {
+            ...trace,
+            selectedZoneThemeClass: selectedZoneTheme,
+            missionGenerator: mission.missionGenerator,
+            sourceMissionGenerator: mission.sourceMissionGenerator || null,
+            tileIndex: mission.tileIndex,
+            difficultyRow: mission.missionDifficultyInfo?.rowName || null,
+            tierGroupName: missionData.missionRewards?.tierGroupName || null,
+            rewards: inspectMissionRewards(missionData.missionRewards)
+        });
         res.json(missionData);
     });
 
     app.get('/fortnite/api/storefront/v2/catalog', (req, res) => {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.write(JSON.stringify(catalog));
+        res.write(JSON.stringify(require('../util/debugCurrency').debugCatalog(catalog,req)));
         res.end();
     });
 
@@ -165,7 +215,7 @@ module.exports = (app) => {
     app.get([
         "/catalog/api/shared/bulk/offers",
     ], (req, res) => {
-        res.json({})
+        res.json(require('../util/debugCurrency').bulkOffers(catalog,req))
     });
 
     app.get("/friends/api/public/list/fortnite/:accountId/recentPlayers", (req, res) => {

@@ -7,6 +7,7 @@ module.exports = {
         const { heroId } = req.body;
         if (!heroId) return res.status(400).json({ error: "missing_hero_id" });
 
+        if (!profile.items[heroId]?.templateId?.startsWith("Hero.")) return res.status(400).json({error:"invalid_hero_id"});
         const profileWrapper = new ProfileWrapper(profile);
 
         // If this hero was the equipped default commander, clear the reference so it doesn't dangle.
