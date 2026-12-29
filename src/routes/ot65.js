@@ -2317,9 +2317,9 @@ module.exports = Object.assign((app, options = {}) => {
             const selectedHeroId = attributes.defaultHeroId;
             const selectedHero = selectedHeroId && profile.items[selectedHeroId];
             const fallbackHeroEntry = Object.entries(profile.items || {}).find(([, item]) =>
-                /^Hero\\./i.test(String(item?.templateId || ""))
+                /^Hero\./i.test(String(item?.templateId || ""))
             );
-            const heroId = selectedHero && /^Hero\\./i.test(String(selectedHero.templateId || ""))
+            const heroId = selectedHero && /^Hero\./i.test(String(selectedHero.templateId || ""))
                 ? selectedHeroId
                 : (fallbackHeroEntry?.[0] || "");
             const hero = heroId ? profile.items[heroId] : null;
