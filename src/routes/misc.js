@@ -91,7 +91,7 @@ module.exports = (app) => {
         const { theaterId, theaterMissionId, zoneThemeClass, worldId } = req.body || {};
         const trace = { theaterId: theaterId || null, theaterMissionId: theaterMissionId || null, zoneThemeClass: zoneThemeClass || null, worldId: worldId || null };
 
-        if (!theaterId || !theaterMissionId || !zoneThemeClass) {
+        if (!theaterId || !theaterMissionId) {
             console.warn('[OT6.5] world/validate rejected: missing required mission fields', trace);
             return res.status(400).end();
         }
@@ -108,8 +108,13 @@ module.exports = (app) => {
         }
 
         const mapTheater = worldInfo.theaters.find((entry) => entry.uniqueId === theaterId);
+        const authoredZoneTheme = mapTheater?.tiles?.[mission.tileIndex]?.zoneTheme || null;
         const dailyZoneTheme = dailyMapStyleForMission(mapTheater, mission);
-        const selectedZoneTheme = dailyZoneTheme || zoneThemeClass;
+        const selectedZoneTheme = dailyZoneTheme || zoneThemeClass || authoredZoneTheme;
+        if (!selectedZoneTheme) {
+            console.warn('[OT6.5] world/validate rejected: no zone theme resolved', trace);
+            return res.status(400).end();
+        }
 
         const missionData = {
             worldId,
