@@ -36,6 +36,49 @@ function mcp_add_quantity(array &$profile,string $template,int $quantity,array &
     }
     return $last;
 }
+function mcp_charge(array &$profile,array $debits,array &$changes): bool {
+    $totals=[];
+    foreach($debits as $debit) {
+        $template=(string)($debit['template']??''); $qty=(int)($debit['quantity']??0);
+        if($template===''||$qty<=0) continue;
+        $totals[$template]=($totals[$template]??0)+$qty;
+    }
+    foreach($totals as $template=>$qty) {
+        $have=0;
+        foreach($profile['items'] as $item) if(strcasecmp((string)($item['templateId']??''),$template)===0) $have+=(int)($item['quantity']??0);
+        if($have<$qty) return false;
+    }
+    foreach($totals as $template=>$qty) foreach(array_keys($profile['items']) as $id) {
+        if($qty<=0) break;
+        if(strcasecmp((string)($profile['items'][$id]['templateId']??''),$template)!==0) continue;
+        $have=(int)($profile['items'][$id]['quantity']??0); $take=min($have,$qty); $left=$have-$take; $qty-=$take;
+        if($left<=0) { unset($profile['items'][$id]); $changes[]=['changeType'=>'itemRemoved','itemId'=>$id]; }
+        else { $profile['items'][$id]['quantity']=$left; $changes[]=['changeType'=>'itemQuantityChanged','itemId'=>$id,'quantity'=>$left]; }
+    }
+    return true;
+}
+function mcp_homebase_debits(string $template,int $level,array $data): ?array {
+    $name=explode('.',$template,2)[1]??'';
+    foreach(($data['tables']['MyFortBuildingUpgrades']??[]) as $row) {
+        if(($row['BuildingName']??'')!==$name||(int)($row['BuildingLevel']??0)!==$level) continue;
+        $debits=[];
+        foreach([['CostPower','AccountResource.poweritemdata'],['CostManufacturingParts','AccountResource.manufacturingpartsitemdata']] as [$field,$id]) {
+            $qty=(int)($row[$field]??0); if($qty>0) $debits[]=['template'=>$id,'quantity'=>$qty];
+        }
+        foreach(array_filter(explode(';',(string)($row['RequiredItems']??''))) as $part) {
+            $pair=explode('=',$part,2); if(count($pair)!==2) return null;
+            $asset=trim($pair[0]); $qty=(int)$pair[1]; if($qty<=0) return null;
+            $itemName=basename(str_replace('.','/',$asset));
+            $match=null;
+            foreach(starter_catalog() as $id=>$def) if(strcasecmp((string)($def['name']??''),$itemName)===0) {$match=$id;break;}
+            if(!$match) return null;
+            $debits[]=['template'=>$match,'quantity'=>$qty];
+        }
+        if((int)($row['CostSupplies']??0)>0||(int)($row['CostFood']??0)>0) return null;
+        return $debits;
+    }
+    return null;
+}
 function mcp_complete_quest(array &$profile,string $id,array &$changes): bool {
     $item=$profile['items'][$id]??null;
     if(!$item || !str_starts_with((string)$item['templateId'],'Quest.')) return false;
@@ -73,7 +116,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
     if(strtolower($m[1])!==strtolower($user['account_id'])) json_response(['error'=>'no_access'],403);
     $profileId=(string)($_GET['profileId']??''); if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
     $operation=$m[2];
-    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero'];
+    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero','AssignWorkerToBuilding','CreateBuilding','UpgradeBuilding','UpgradeWorker'];
     if(!in_array($operation,$allowed,true)) json_response(['errorCode'=>'errors.fortify.mcp.operation_not_implemented','errorMessage'=>"Operation {$operation} is not implemented on this server.",'messageVars'=>[$operation],'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],501);
     $pdo->beginTransaction();
     try {
@@ -116,6 +159,79 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             }
             foreach(array_keys($profile['items']) as $id) mcp_complete_quest($profile,$id,$changes);
             mcp_sync_outposts($profile);
+        } elseif($operation==='AssignWorkerToBuilding') {
+            $workerId=$body['workerId']??''; $buildingId=$body['buildingId']??''; $slot=$body['slotIndex']??null;
+            if(!is_string($buildingId)||!is_numeric($slot)||floor((float)$slot)!==(float)$slot||(int)$slot<0||(int)$slot>6) { $pdo->rollBack(); json_response(['error'=>'invalid_slot_index'],400); }
+            $building=$profile['items'][$buildingId]??null;
+            if(!$building||!str_starts_with((string)($building['templateId']??''),'MyFortBuilding.')) { $pdo->rollBack(); json_response(['error'=>'invalid_worker_or_building'],400); }
+            $worker=null;
+            if($workerId!=='') {
+                if(!is_string($workerId)||!isset($profile['items'][$workerId])||!str_starts_with((string)($profile['items'][$workerId]['templateId']??''),'Worker.')) { $pdo->rollBack(); json_response(['error'=>'invalid_worker_or_building'],400); }
+                $worker=$profile['items'][$workerId];
+                $oldBuildingId=(string)($worker['attributes']['Slotted_Building_Id']??''); $oldSlot=$worker['attributes']['Building_Slot_Used']??null;
+                if($oldBuildingId!==''&&isset($profile['items'][$oldBuildingId])&&!($oldBuildingId===$buildingId&&(int)$oldSlot===(int)$slot)) {
+                    if((int)$oldSlot===0) mcp_item_change($profile,$oldBuildingId,'managerInstanceId','',$changes);
+                    elseif((int)$oldSlot>=1&&(int)$oldSlot<=6) {
+                        $oldWorkers=$profile['items'][$oldBuildingId]['attributes']['workerInstanceIds']??array_fill(0,6,'');
+                        $oldWorkers[(int)$oldSlot-1]=''; mcp_item_change($profile,$oldBuildingId,'workerInstanceIds',$oldWorkers,$changes);
+                    }
+                }
+            }
+            if((int)$slot===0) {
+                $previous=$profile['items'][$buildingId]['attributes']['managerInstanceId']??'';
+                mcp_item_change($profile,$buildingId,'managerInstanceId',$workerId,$changes);
+            } else {
+                $workers=$profile['items'][$buildingId]['attributes']['workerInstanceIds']??array_fill(0,6,'');
+                $previous=$workers[(int)$slot-1]??'';
+                $workers[(int)$slot-1]=$workerId; mcp_item_change($profile,$buildingId,'workerInstanceIds',$workers,$changes);
+            }
+            if(is_string($previous)&&$previous!==''&&isset($profile['items'][$previous])) {
+                mcp_item_change($profile,$previous,'Building_Slot_Used','',$changes);
+                mcp_item_change($profile,$previous,'Slotted_Building_Id','',$changes);
+            }
+            if($worker) {
+                mcp_item_change($profile,$workerId,'Slotted_Building_Id',$buildingId,$changes);
+                mcp_item_change($profile,$workerId,'Building_Slot_Used',(int)$slot,$changes);
+            }
+        } elseif($operation==='CreateBuilding') {
+            $template=$body['templateId']??'';
+            if(!is_string($template)||!str_starts_with($template,'MyFortBuilding.')||!starter_has($template)) { $pdo->rollBack(); json_response(['error'=>'invalid_building_template_id'],400); }
+            $id=null;
+            foreach($profile['items'] as $itemId=>$item) if(($item['templateId']??'')===$template) {$id=$itemId;break;}
+            if($id===null) { $pdo->rollBack(); json_response(['error'=>'building_not_found'],400); }
+            if(($profile['items'][$id]['attributes']['buildingState']??'')!=='CanBuild') { $pdo->rollBack(); json_response(['error'=>'building_cannot_build'],400); }
+            $data=json_decode((string)file_get_contents(dirname(__DIR__).'/data/starter_catalog.json'),true);
+            $debits=mcp_homebase_debits($template,1,$data);
+            if($debits===null) { $pdo->rollBack(); json_response(['error'=>'no_material_price'],400); }
+            if(!mcp_charge($profile,$debits,$changes)) { $pdo->rollBack(); json_response(['error'=>'insufficient_materials','needed'=>$debits],400); }
+            mcp_item_change($profile,$id,'level',1,$changes); mcp_item_change($profile,$id,'buildingState','CanUpgrade',$changes);
+            mcp_item_change($profile,$id,'item_seen',true,$changes); mcp_item_change($profile,$id,'bItemSeen',1,$changes);
+        } elseif($operation==='UpgradeBuilding') {
+            $id=$body['buildingId']??''; $target=is_string($id)?($profile['items'][$id]??null):null;
+            if(!$target||!str_starts_with((string)($target['templateId']??''),'MyFortBuilding.')) { $pdo->rollBack(); json_response(['error'=>'invalid_target_item'],400); }
+            $level=(int)($target['attributes']['level']??0);
+            if(!in_array($target['attributes']['buildingState']??'', ['CanUpgrade','Idle'],true)) { $pdo->rollBack(); json_response(['error'=>'building_cannot_upgrade'],400); }
+            if($level>=5) { $pdo->rollBack(); json_response(['error'=>'max_level'],400); }
+            $data=json_decode((string)file_get_contents(dirname(__DIR__).'/data/starter_catalog.json'),true);
+            $debits=mcp_homebase_debits((string)$target['templateId'],$level+1,$data);
+            if($debits===null) { $pdo->rollBack(); json_response(['error'=>'no_material_price'],400); }
+            if(!mcp_charge($profile,$debits,$changes)) { $pdo->rollBack(); json_response(['error'=>'insufficient_materials','needed'=>$debits],400); }
+            mcp_item_change($profile,$id,'level',$level+1,$changes);
+            if($level+1>=5) mcp_item_change($profile,$id,'buildingState','Idle',$changes);
+        } elseif($operation==='UpgradeWorker') {
+            $id=$body['targetWorkerId']??''; $target=is_string($id)?($profile['items'][$id]??null):null;
+            if(!$target||!str_starts_with((string)($target['templateId']??''),'Worker.')) { $pdo->rollBack(); json_response(['error'=>'invalid_target_item'],400); }
+            $template=(string)$target['templateId']; $definition=starter_catalog()[$template]??null;
+            $level=(int)($target['attributes']['level']??0); $max=(int)($definition['properties']['MaxLevel']??0);
+            if($level<1||$max<1||$level>=$max) { $pdo->rollBack(); json_response(['error'=>'max_level'],400); }
+            $parent=(string)($target['attributes']['parentBuildingId']??''); $building=$profile['items'][$parent]??null;
+            if($building&&($building['attributes']['buildingState']??'')!=='Idle') { $pdo->rollBack(); json_response(['error'=>'worker_assigned_to_busy_building'],400); }
+            $row=(string)($definition['properties']['LevelToXpHandle']['RowName']??'');
+            $tables=json_decode((string)file_get_contents(dirname(__DIR__).'/data/starter_catalog.json'),true)['tables']['XPAccountItemLevels']??[];
+            $cost=null; foreach(($tables[$row]['Keys']??[]) as $entry) if((int)($entry['Time']??-1)===$level) {$cost=(int)($entry['Value']??0);break;}
+            if($row===''||$cost===null||$cost<=0) { $pdo->rollBack(); json_response(['error'=>'missing_xp_cost'],400); }
+            if(!mcp_charge($profile,[['template'=>'AccountResource.personnelxp','quantity'=>$cost]],$changes)) { $pdo->rollBack(); json_response(['error'=>'insufficient_personnel_xp'],400); }
+            mcp_item_change($profile,$id,'level',$level+1,$changes);
         } elseif($operation==='UpgradeItem') {
             $id=$body['targetItemId']??'';
             $target=is_string($id)?($profile['items'][$id]??null):null;
