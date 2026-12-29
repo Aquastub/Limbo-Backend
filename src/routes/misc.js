@@ -35,6 +35,7 @@ const generatorPath = (name) => `/Game/World/MissionGens/MissionGen_${name}.Miss
     if (count) console.log(`[OT6.5] ${count} mission(s) served with a generator this client has: ${Object.entries(served).map(([k, n]) => `${k} x${n}`).join(", ")}`);
 }
 const {displayedRewards} = require('../util/dailyMissionRewards');
+const {dailyMapStyleForMission, rotateDailyMapStyles} = require('../util/dailyMapRotation');
 const {getItem} = require('../util/gameData');
 
 // Resolve exactly what the OT6.5 client will be sent. Card-pack identifiers
@@ -57,7 +58,9 @@ require('../util/regionAccess').applyRequirements(worldInfo);
 module.exports = (app) => {
     app.get('/fortnite/api/game/v2/world/info', (req, res) => {
         res.writeHead(200, { "Content-Type": "application/json" });
-        const shown = {...worldInfo,missions:worldInfo.missions.map(t=>({...t,availableMissions:t.availableMissions.map(m=>({...m,missionRewards:displayedRewards(m,t.theaterId)}))}))};
+        const now = new Date();
+        const rotated = rotateDailyMapStyles(worldInfo, now);
+        const shown = {...rotated,missions:worldInfo.missions.map(t=>({...t,availableMissions:t.availableMissions.map(m=>({...m,missionRewards:displayedRewards(m,t.theaterId,now)}))}))};
         const missionRows = shown.missions.flatMap(t => t.availableMissions.map(m => ({
             theaterId: t.theaterId,
             missionGuid: m.missionGuid,
@@ -65,6 +68,7 @@ module.exports = (app) => {
             sourceMissionGenerator: m.sourceMissionGenerator || null,
             difficultyRow: m.missionDifficultyInfo?.rowName || null,
             tierGroupName: m.missionRewards?.tierGroupName || null,
+            zoneThemeClass: shown.theaters.find((entry) => entry.uniqueId === t.theaterId)?.tiles?.[m.tileIndex]?.zoneTheme || null,
             rewards: inspectMissionRewards(m.missionRewards)
         })));
         const unresolved = missionRows.flatMap(m => m.rewards.filter(r => !r.resolved).map(r => ({
@@ -103,11 +107,15 @@ module.exports = (app) => {
             return res.status(404).end();
         }
 
+        const mapTheater = worldInfo.theaters.find((entry) => entry.uniqueId === theaterId);
+        const dailyZoneTheme = dailyMapStyleForMission(mapTheater, mission);
+        const selectedZoneTheme = dailyZoneTheme || zoneThemeClass;
+
         const missionData = {
             worldId,
             theaterId,
             theaterMissionId,
-            zoneThemeClass,
+            zoneThemeClass: selectedZoneTheme,
             missionRewards: displayedRewards(mission,theaterId),
             missionGenerator: mission.missionGenerator,
             zoneDifficultyInfo: mission.missionDifficultyInfo,
@@ -117,6 +125,7 @@ module.exports = (app) => {
 
         console.log('[OT6.5] world/validate accepted:', {
             ...trace,
+            selectedZoneThemeClass: selectedZoneTheme,
             missionGenerator: mission.missionGenerator,
             sourceMissionGenerator: mission.sourceMissionGenerator || null,
             tileIndex: mission.tileIndex,
