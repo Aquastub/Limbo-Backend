@@ -11,7 +11,7 @@ function profile_defaults(string $accountId, string $profileId): array {
         'stats'=>['templateId'=>'profile_v2','attributes'=>[
             'level'=>1,'xp'=>0,'level_info'=>0,'defaultHeroId'=>'',
             'quest_manager'=>['dailyLoginInterval'=>$now,'dailyQuestRerolls'=>1],
-            'login_reward'=>['last_claim_time'=>$now],
+            'login_reward'=>['next_level'=>0,'last_claim_time'=>null],
             'gameplay_stats'=>[],
             'daily_rewards'=>['last_claim_time'=>$now,'next_level'=>0],
         ]],
