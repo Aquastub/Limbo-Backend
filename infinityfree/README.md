@@ -10,7 +10,7 @@ This directory is a separate PHP/MySQL deployment target. The Node.js edition at
 5. Set the rewrite rules in `.htaccess` so requests reach `index.php`.
 
 ## Current port status
-The first foundation adds MySQL persistence, JSON profile storage, password hashing, signed bearer tokens, and the initial OAuth token/verify endpoints. It is not yet a complete OT6.5 replacement: starter profile seeding, the profile/MCP routes, cloud storage, matchmaking, and chat compatibility are subsequent ports. Do not point a live game client at this edition until the parity checklist is complete.
+The current foundation adds MySQL persistence, JSON profile storage, password hashing, signed bearer tokens, initial OAuth token/verify endpoints, profile0/theater0 creation, and a first PHP port of the deterministic starter grants (tutorial resources, onboarding/outpost quests, starter schematic IDs, and optional starter stock). Profile query and a basic homebase response are also present. It is not yet a complete OT6.5 replacement: the full game-data-backed building/resource catalog, verified schematic-definition filtering, hero-slot provisioning, profile mutation/MCP operations, cloud storage, matchmaking, and chat compatibility remain to be ported. Do not point a live game client at this edition until the parity checklist is complete.
 
 ## Hosting adaptation
 HTTP requests only; no Node process, UDP discovery, or long-lived XMPP socket is required. Presence/chat will be implemented as short HTTP polling endpoints in a later milestone.
