@@ -38,6 +38,8 @@ for (const schematic of [...game.getAllItems('FortSchematicItemDefinition'), ...
 }
 for (const item of game.getAllItems('MyFortBuilding')) ids.add(item.templateId);
 for (const item of game.getAllItems('Resource')) ids.add(item.templateId);
+for (const item of game.getItemsStartingWith('Hero.')) ids.add(item.templateId);
+for (const item of game.getItemsStartingWith('Worker.')) ids.add(item.templateId);
 for (const item of game.getAllItems('ItemData')) {
   if (/^ItemData\\.(Wall|Floor|Stairs|Roof|Cone)_/.test(item.templateId) &&
       /_T01$/i.test(item.templateId)) ids.add(item.templateId);
@@ -51,5 +53,5 @@ for (const id of [...ids].sort()) {
 const output = path.join(__dirname, '../infinityfree/data/starter_catalog.json');
 fs.mkdirSync(path.dirname(output), {recursive:true});
 const xpTable = game.getTable('XPAccountItemLevels');
-fs.writeFileSync(output, JSON.stringify({version:1,items,tables:{XPAccountItemLevels:xpTable?.Rows || {},XPAccountItemRewards:game.getTable('XPAccountItemRewards')?.Rows || {}}}, null, 2)+'\n');
+fs.writeFileSync(output, JSON.stringify({version:1,items,tables:{XPAccountItemLevels:xpTable?.Rows || {},XPAccountItemRewards:game.getTable('XPAccountItemRewards')?.Rows || {},XPHeroLevels:game.getTable('XPHeroLevels')?.Rows || {}}}, null, 2)+'\n');
 console.log('Wrote '+Object.keys(items).length+' verified definitions to '+output);
