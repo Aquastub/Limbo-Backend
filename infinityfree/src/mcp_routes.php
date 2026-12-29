@@ -73,7 +73,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
     if(strtolower($m[1])!==strtolower($user['account_id'])) json_response(['error'=>'no_access'],403);
     $profileId=(string)($_GET['profileId']??''); if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
     $operation=$m[2];
-    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward'];
+    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem'];
     if(!in_array($operation,$allowed,true)) json_response(['errorCode'=>'errors.fortify.mcp.operation_not_implemented','errorMessage'=>"Operation {$operation} is not implemented on this server.",'messageVars'=>[$operation],'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],501);
     $pdo->beginTransaction();
     try {
@@ -110,7 +110,34 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             }
             foreach(array_keys($profile['items']) as $id) mcp_complete_quest($profile,$id,$changes);
             mcp_sync_outposts($profile);
-        } elseif($operation==='ClaimQuestReward') {
+        } elseif($operation==='UpgradeItem') {
+            $id=$body['targetItemId']??'';
+            $target=is_string($id)?($profile['items'][$id]??null):null;
+            if(!$target || !str_starts_with((string)($target['templateId']??''),'Schematic.')) { $pdo->rollBack(); json_response(['error'=>'invalid_target_item'],400); }
+            $template=(string)$target['templateId']; $definition=starter_catalog()[$template]??null;
+            if(!$definition) { $pdo->rollBack(); json_response(['error'=>'missing_item_info'],400); }
+            $row=(string)($definition['properties']['LevelToXpHandle']['RowName']??'');
+            $xpRows=(json_decode((string)file_get_contents(dirname(__DIR__).'/data/starter_catalog.json'),true)['tables']['XPAccountItemLevels']??[]);
+            $level=(int)($target['attributes']['level']??0); $max=(int)($definition['properties']['MaxLevel']??0);
+            if($row==='' || !isset($xpRows[$row])) { $pdo->rollBack(); json_response(['error'=>'invalid_row'],400); }
+            if($level<1 || $max<1 || $level>=$max) { $pdo->rollBack(); json_response(['error'=>'max_or_invalid_level'],400); }
+            $required=null;
+            foreach(($xpRows[$row]['Keys']??[]) as $entry) if((int)($entry['Time']??-1)===$level) { $required=(int)($entry['Value']??0); break; }
+            if($required===null || $required<=0) { $pdo->rollBack(); json_response(['error'=>'invalid_required_xp'],400); }
+            $available=0; $xpIds=[];
+            foreach($profile['items'] as $itemId=>$owned) if(strcasecmp((string)($owned['templateId']??''),'AccountResource.schematicxp')===0) { $available+=(int)($owned['quantity']??0); $xpIds[]=$itemId; }
+            if($available<$required) { $pdo->rollBack(); json_response(['error'=>'insufficient_schematic_xp'],400); }
+            $remaining=$required;
+            foreach($xpIds as $xpId) {
+                $have=(int)($profile['items'][$xpId]['quantity']??0); $take=min($have,$remaining);
+                if($take<=0) continue;
+                $left=$have-$take; $remaining-=$take;
+                if($left===0) { unset($profile['items'][$xpId]); $changes[]=['changeType'=>'itemRemoved','itemId'=>$xpId]; }
+                else { $profile['items'][$xpId]['quantity']=$left; $changes[]=['changeType'=>'itemQuantityChanged','itemId'=>$xpId,'quantity'=>$left]; }
+                if($remaining===0) break;
+            }
+            mcp_item_change($profile,$id,'level',$level+1,$changes);
+
             $id=$body['questId']??'';
             $quest=$profile['items'][$id]??null;
             if(!$quest) { $pdo->rollBack(); json_response(['error'=>'invalid_quest_id'],400); }
