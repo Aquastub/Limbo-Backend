@@ -138,6 +138,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             }
             mcp_item_change($profile,$id,'level',$level+1,$changes);
 
+        } elseif($operation==='ClaimQuestReward') {
             $id=$body['questId']??'';
             $quest=$profile['items'][$id]??null;
             if(!$quest) { $pdo->rollBack(); json_response(['error'=>'invalid_quest_id'],400); }
