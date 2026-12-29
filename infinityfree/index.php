@@ -64,4 +64,5 @@ if ($method === 'DELETE' && ($path === '/account/api/oauth/sessions/kill' || pre
 if ($method === 'GET' && preg_match('#^/account/api/accounts/([a-f0-9]{32})/metadata$#i',$path)) json_response(['authorizedClientIDs'=>'34a02cf8f4414e29b15921876da36f9a:daafbccc737745039dffe53d94fc76cf','FGOnboarded'=>true]);
 if ($method === 'GET' && preg_match('#^/account/api/accounts/([a-f0-9]{32})/externalAuths$#i',$path)) json_response([]);
 require __DIR__ . '/src/profile_routes.php';
+require __DIR__ . '/src/mcp_routes.php';
 json_response(['error'=>'Not Found','port_status'=>'endpoint_not_ported'],404);
