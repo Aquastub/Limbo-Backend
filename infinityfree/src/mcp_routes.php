@@ -116,7 +116,7 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
     if(strtolower($m[1])!==strtolower($user['account_id'])) json_response(['error'=>'no_access'],403);
     $profileId=(string)($_GET['profileId']??''); if($profileId==='') json_response(['error'=>'invalid_profile_id'],400);
     $operation=$m[2];
-    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero','AssignWorkerToBuilding','CreateBuilding','UpgradeBuilding','UpgradeWorker','CreateHero','DeleteHero','SetHeroAbilities'];
+    $allowed=['MarkItemSeen','SetDefaultHero','SetHomebaseMeta','UpdateQuestClientObjectives','ClaimQuestReward','UpgradeItem','RecycleItem','RetireHero','AssignWorkerToBuilding','CreateBuilding','UpgradeBuilding','UpgradeWorker','CreateHero','DeleteHero','SetHeroAbilities','SetModeLoadout','SetHeroModeLoadout'];
     if(!in_array($operation,$allowed,true)) json_response(['errorCode'=>'errors.fortify.mcp.operation_not_implemented','errorMessage'=>"Operation {$operation} is not implemented on this server.",'messageVars'=>[$operation],'numericErrorCode'=>0,'originatingService'=>'fortify-alpha','intent'=>'prod'],501);
     $pdo->beginTransaction();
     try {
@@ -257,6 +257,63 @@ if($method==='POST' && preg_match('#^/fortnite/api/game/v2/profile/([a-f0-9]{32}
             foreach($fields as $input=>$attribute) if(array_key_exists($input,$body)) {
                 if(!is_array($body[$input])) { $pdo->rollBack(); json_response(['error'=>'invalid_hero_abilities'],400); }
                 mcp_item_change($profile,$id,$attribute,$body[$input],$changes);
+            }
+        } elseif($operation==='SetModeLoadout'||$operation==='SetHeroModeLoadout') {
+            $readField=static function(mixed $value,string $name): mixed {
+                if(!is_array($value)) return null;
+                foreach($value as $key=>$entry) if(strtolower((string)$key)===strtolower($name)) return $entry;
+                return null;
+            };
+            $normalizeLoadout=static function(mixed $value,mixed $fallback=null) use ($readField): ?array {
+                if(!is_array($value)||array_is_list($value)) return null;
+                $name=$readField($value,'loadoutName')??$fallback;
+                if(!is_string($name)||$name==='') return null;
+                $result=[];
+                foreach($value as $key=>$entry) if(!in_array(strtolower((string)$key),['loadoutname','selectedgadgets'],true)) $result[$key]=$entry;
+                $result['loadoutName']=$name;
+                $slots=$readField($value,'selectedGadgets');
+                if(is_array($slots)) $result['selectedGadgets']=$slots;
+                return $result;
+            };
+            $mergeLoadout=static function(mixed $list,array $value) use ($readField): array {
+                $result=is_array($list)?$list:[];
+                foreach($result as &$entry) if(is_array($entry)) {
+                    $normalized=$entry;
+                    $name=$readField($entry,'loadoutName');
+                    if(is_string($name)) $normalized['loadoutName']=$name;
+                    $entry=$normalized;
+                }
+                unset($entry);
+                $name=strtolower($value['loadoutName']);
+                foreach($result as $index=>$entry) if(is_array($entry)&&strtolower((string)($readField($entry,'loadoutName')??''))===$name) {
+                    $result[$index]=array_merge($entry,$value); return $result;
+                }
+                $result[]=$value; return $result;
+            };
+            $heroId=$body['heroId']??null;
+            $modeRaw=$readField($body,'modeLoadout');
+            $mode=$normalizeLoadout($modeRaw,$body['loadoutName']??null);
+            $heroRaw=$readField($body,'heroModeLoadout');
+            $heroMode=$normalizeLoadout($heroRaw,$mode['loadoutName']??($body['loadoutName']??null));
+            $direct=$normalizeLoadout(['loadoutName'=>$body['loadoutName']??null,'selectedGadgets'=>$body['selectedGadgets']??null],$mode['loadoutName']??($heroMode['loadoutName']??null));
+            $directSelection=is_array($direct)&&is_array($direct['selectedGadgets']??null)?$direct:null;
+            if($mode===null) $mode=$directSelection;
+            if($heroMode===null&&is_string($heroId)&&$heroId!=='') $heroMode=$directSelection;
+            $heroValid=is_string($heroId)&&isset($profile['items'][$heroId])&&str_starts_with((string)($profile['items'][$heroId]['templateId']??''),'Hero.')&&is_array($heroMode);
+            if($mode===null&&!$heroValid) { $pdo->rollBack(); json_response(['error'=>'invalid_loadout'],400); }
+            if($heroValid) {
+                $current=$profile['items'][$heroId]['attributes']['mode_loadouts']??[];
+                $merged=$mergeLoadout($current,$heroMode);
+                mcp_item_change($profile,$heroId,'mode_loadouts',$merged,$changes);
+            }
+            $next=$mode;
+            if($heroValid&&is_array($heroMode['selectedGadgets']??null)&&(!is_array($mode['selectedGadgets']??null))) {
+                $next=array_merge($mode??[],['loadoutName'=>$mode['loadoutName']??$heroMode['loadoutName'],'selectedGadgets'=>$heroMode['selectedGadgets']]);
+            }
+            if(is_array($next)) {
+                $current=$profile['stats']['attributes']['mode_loadouts']??[];
+                $merged=$mergeLoadout($current,$next);
+                mcp_stat_change($profile,'mode_loadouts',$merged,$changes);
             }
         } elseif($operation==='UpgradeItem') {
             $id=$body['targetItemId']??'';
