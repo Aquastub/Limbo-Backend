@@ -2250,7 +2250,7 @@ module.exports = Object.assign((app, options = {}) => {
             theaterId,
             missionGuid,
             victory,
-            outpost, defenseLevel
+            outpost, defenseLevel, score, missionRunId
         } = req.body || {};
 
         if (!kAccountId.test(accountId || "") ||
@@ -2265,22 +2265,26 @@ module.exports = Object.assign((app, options = {}) => {
             });
         }
 
-        if (!victory) {
-            return res.json({
-                granted: [],
-                completedQuests: [],
-                skipped: [],
-            });
+        if (score !== undefined &&
+            (!Number.isSafeInteger(score) || score < 0 || score > 10000000)) {
+            return res.status(400).json({ error: "invalid_mission_score" });
+        }
+        if (missionRunId !== undefined &&
+            (typeof missionRunId !== "string" || !/^[A-Za-z0-9_-]{1,95}$/.test(missionRunId))) {
+            return res.status(400).json({ error: "invalid_mission_run_id" });
         }
 
         const selected = worldInfo.missions.find(t=>t.theaterId===theaterId)?.availableMissions.find(m=>m.missionGuid===missionGuid);
+        if (!selected) {
+            return res.status(404).json({ error: "mission_not_found" });
+        }
         const reportedOutpost = Number(outpost) || 0;
         const realOutpost = Number((selected?.missionGenerator || '').match(/MissionGen_TheOutpost_PvE_0([1-4])(?:\.|$)/)?.[1]) || 0;
         if (reportedOutpost && (reportedOutpost !== realOutpost || realOutpost !== regionAccess.regionOf(theaterId))) return res.status(400).json({error:"invalid_outpost_mission"});
         if (defenseLevel!==undefined && (!realOutpost || realOutpost!==reportedOutpost || !Number.isInteger(defenseLevel) || defenseLevel<0 || defenseLevel>6)) return res.status(400).json({error:"invalid_defense_level"});
-        const rewards = missionRewards(theaterId,missionGuid);
+        const rewards = victory ? missionRewards(theaterId,missionGuid) : null;
 
-        if (!rewards) {
+        if (victory && !rewards) {
             return res.status(404).json({
                 error: "mission_not_found"
             });
@@ -2298,6 +2302,43 @@ module.exports = Object.assign((app, options = {}) => {
         }
 
         const wrapper = new ProfileWrapper(profile);
+        let heroXp = null;
+
+        // Score-earned Hero XP is granted on wins and losses. The run ID makes retries
+        // idempotent without preventing the same mission tile from being replayed later.
+        if (Number.isSafeInteger(score) && score > 0 && missionRunId) {
+            const attributes = profile.stats.attributes;
+            const priorRuns = Array.isArray(attributes.limboMissionXpRuns)
+                ? attributes.limboMissionXpRuns.filter(id => typeof id === "string").slice(-99)
+                : [];
+            const heroId = attributes.defaultHeroId;
+            const hero = heroId && profile.items[heroId];
+
+            if (priorRuns.includes(missionRunId)) {
+                heroXp = { duplicate: true, quantity: 0 };
+            } else if (hero && String(hero.templateId).startsWith("Hero.")) {
+                const oldXp = Number(hero.attributes?.xp);
+                const totalXp = (Number.isFinite(oldXp) && oldXp >= 0 ? oldXp : 0) + score;
+                wrapper.updateAttribute(heroId, "xp", totalXp);
+                attributes.limboMissionXpRuns = [...priorRuns, missionRunId];
+                profile.markModified("stats");
+                heroXp = { heroId, quantity: score, totalXp };
+            }
+        }
+
+        if (!victory) {
+            if (heroXp?.quantity) {
+                profile.markModified("items");
+                profile.markModified("stats");
+                await profile.save();
+            }
+            return res.json({
+                granted: [],
+                completedQuests: [],
+                skipped: [],
+                heroXp,
+            });
+        }
 
         const granted = [];
         const skipped = [];
@@ -2389,7 +2430,7 @@ module.exports = Object.assign((app, options = {}) => {
         const shieldChanged = syncCompletedOutposts(profile);
         if (granted.length || badges.length ||
             completedQuests.length ||
-            objectiveChanged || shieldChanged) {
+            objectiveChanged || shieldChanged || heroXp?.quantity) {
 
             profile.markModified("items");
             profile.markModified("stats");
@@ -2406,6 +2447,7 @@ module.exports = Object.assign((app, options = {}) => {
             completedQuests,
             skipped,
             badges,
+            heroXp,
         });
     });
 
