@@ -29,6 +29,7 @@ const kZoneCardPacks = {
  zcp_schematicxp: "zonecardpack_resources_schematicxp",
  zcp_heroxp: "zonecardpack_resources_personnelxp",
  zcp_personnelxp: "zonecardpack_resources_personnelxp",
+ zcp_personnel: "zonecardpack_personnel",
  zcp_reagent_c: "zonecardpack_resources_parts",
  zcp_power: "zonecardpack_resources_power",
  zcp_parts: "zonecardpack_resources_parts",
